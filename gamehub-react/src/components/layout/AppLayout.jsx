@@ -45,7 +45,7 @@ const AppLayout = ({
             onClick={() => onNavigate('sessions')}
             className="flex items-center gap-2 hover:opacity-80 transition"
           >
-            <i className="fas fa-gamepad text-2xl text-rose-500" />
+            <img src="/favicon.svg" alt="" className="w-8 h-8" />
             <h1 className="text-xl font-extrabold dark:text-white text-gray-800">{systemName}</h1>
           </button>
 

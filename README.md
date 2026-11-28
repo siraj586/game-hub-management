@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="branding/logo-full.svg" alt="GameHub Management logo" width="440" />
+</p>
+
 # GameHub Management
 
 **English** | [العربية](#arabic)
