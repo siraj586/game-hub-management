@@ -5,7 +5,7 @@ from django.utils import timezone
 from rest_framework import serializers
 from api.business_day import business_today, day_bounds
 from api.currency import BASE_CURRENCY, convert_money, get_currency_settings, round_money
-from api.models import Session, SessionOrder, ResourceUnit
+from api.models import Session, SessionOrder, ResourceType, ResourceUnit
 
 class SessionOrderSerializer(serializers.ModelSerializer):
     name = serializers.CharField(source="item_name", read_only=True)
@@ -169,6 +169,7 @@ class SessionSerializer(serializers.ModelSerializer):
             "finalTotal": data["final_total"],
             "pausedDuration": data["paused_duration"],
             "metadata": data["metadata"],
+            "pricingTier": (data["metadata"] or {}).get("pricing_tier"),
             "inCurrentBusinessDay": data["in_current_business_day"],
             "alerted10min": False,
         }
@@ -180,6 +181,9 @@ class SessionCreateSerializer(serializers.Serializer):
     sessionType = serializers.ChoiceField(
         choices=[Session.SESSION_PREPAID, Session.SESSION_POSTPAID],
         default=Session.SESSION_POSTPAID,
+    )
+    pricingTierId = serializers.CharField(
+        max_length=60, required=False, allow_null=True, allow_blank=True
     )
     pricePerHour = serializers.DecimalField(
         max_digits=10, decimal_places=2, required=False, allow_null=True
@@ -251,6 +255,26 @@ class SessionCreateSerializer(serializers.Serializer):
             except DjangoValidationError as exc:
                 raise serializers.ValidationError({price_field: exc.message})
 
+        pricing_tier_id = (attrs.get("pricingTierId") or "").strip()
+        if pricing_tier_id:
+            tier = unit.resource_type.find_pricing_tier(pricing_tier_id)
+            if not tier:
+                raise serializers.ValidationError(
+                    {"pricingTierId": "Invalid pricing tier for this device."}
+                )
+            tier_price = Decimal(str(tier["price"]))
+            if unit.resource_type.pricing_strategy == ResourceType.PRICING_HOURLY:
+                attrs["pricePerHour"] = tier_price
+            else:
+                attrs["fixedPrice"] = tier_price
+            meta = dict(attrs.get("metadata") or {})
+            meta["pricing_tier"] = {
+                "id": tier["id"],
+                "label": tier["label"],
+                "price": str(tier_price),
+            }
+            attrs["metadata"] = meta
+
         prepaid_amount = attrs.get("prepaidAmount")
         if prepaid_amount is not None:
             if prepaid_amount <= 0:
@@ -278,7 +302,12 @@ class SessionCreateSerializer(serializers.Serializer):
             attrs["original_payment_currency"] = payment_currency
             attrs["original_payment_amount"] = prepaid_amount
 
-            hourly_rate = Decimal(str(attrs.get("pricePerHour") or unit.resource_type.base_price))
+            resolved_rate = (
+                attrs["pricePerHour"]
+                if attrs.get("pricePerHour") is not None
+                else unit.resource_type.base_price
+            )
+            hourly_rate = Decimal(str(resolved_rate))
             if (
                 attrs["sessionType"] == Session.SESSION_PREPAID
                 and hourly_rate > 0

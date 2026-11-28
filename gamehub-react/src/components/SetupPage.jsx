@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { defaultCurrencySettings } from '../utils/currency';
+import PricingTiersEditor from './PricingTiersEditor';
 
 const STEP_DEVICE = 0;
 const STEP_SYSTEM = 1;
@@ -63,7 +64,7 @@ const StepIndicator = ({ current, t }) => {
 
 // ─── Step 0: Devices ─────────────────────────────────────────────────────────
 
-const DeviceStep = ({ devices, setDevices, shopName, setShopName, onNext, showAlert, t }) => {
+const DeviceStep = ({ devices, setDevices, shopName, setShopName, onNext, showAlert, language, t }) => {
   const addDevice = () => {
     let newId = 'NEW';
     let c = 1;
@@ -85,6 +86,12 @@ const DeviceStep = ({ devices, setDevices, shopName, setShopName, onNext, showAl
       if (!d.id.trim() || !d.name.trim() || !d.prefix.trim()) { await showAlert(t('setup_fill_device_fields')); return; }
       if (ids.has(d.id.toLowerCase())) { await showAlert(t('setup_duplicate_id').replace('{id}', d.id)); return; }
       ids.add(d.id.toLowerCase());
+      for (let tier of (d.pricing_tiers || [])) {
+        if (!(tier.label || '').trim() || Number(tier.price) < 0 || Number.isNaN(Number(tier.price))) {
+          await showAlert(t('tier_label_required'));
+          return;
+        }
+      }
     }
     onNext();
   };
@@ -167,6 +174,15 @@ const DeviceStep = ({ devices, setDevices, shopName, setShopName, onNext, showAl
                   <i className="fas fa-trash text-sm"></i>
                 </button>
               </div>
+            </div>
+            <div className="mt-3">
+              <PricingTiersEditor
+                tiers={d.pricing_tiers || []}
+                basePrice={d.base_price}
+                onChange={nextTiers => update(i, 'pricing_tiers', nextTiers)}
+                language={language}
+                t={t}
+              />
             </div>
           </div>
         ))}
@@ -423,6 +439,7 @@ const SetupPage = () => {
     systemName: savedSystemName,
     currencySettings,
     monthlyExpenseSettings,
+    language,
     showAlert,
     t,
   } = useApp();
@@ -488,6 +505,7 @@ const SetupPage = () => {
                 setShopName={setShopName}
                 onNext={() => setStep(STEP_SYSTEM)}
                 showAlert={showAlert}
+                language={language}
                 t={t}
               />
             )}

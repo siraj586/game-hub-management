@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import UserManagement from './UserManagement';
 import AuditLogsView from './AuditLogsView';
 import BackupsPanel from './BackupsPanel';
+import PricingTiersEditor from './PricingTiersEditor';
 import { hasPermission } from '../utils/permissions';
 
 const expenseCategories = [
@@ -23,6 +24,11 @@ const deviceSnapshot = (deviceList) =>
     count: Number(device.count || 0),
     pricing_strategy: device.pricing_strategy || 'HOURLY',
     base_price: Number(device.base_price || 0),
+    pricing_tiers: (device.pricing_tiers || []).map(tier => ({
+      id: (tier.id || '').trim(),
+      label: (tier.label || '').trim(),
+      price: Number(tier.price || 0),
+    })),
     stations: (device.stations || [])
       .map(station => ({
         code: station.code,
@@ -74,6 +80,7 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
     saveMonthlyExpense,
     resetSetup,
     permissions,
+    language,
     showAlert,
     showConfirm,
     t,
@@ -160,6 +167,12 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
       if (!d.id || !d.name || !d.prefix) { await showAlert(t('settings_devices_required')); return; }
       if (deviceIds.has(d.id.toLowerCase())) { await showAlert(t('settings_duplicate_device').replace('{id}', d.id)); return; }
       deviceIds.add(d.id.toLowerCase());
+      for (let tier of (d.pricing_tiers || [])) {
+        if (!(tier.label || '').trim() || Number(tier.price) < 0 || Number.isNaN(Number(tier.price))) {
+          await showAlert(t('tier_label_required'));
+          return;
+        }
+      }
     }
 
     const devicesChanged =
@@ -496,6 +509,11 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
                                     <i className={`fas ${strategyIcon} mr-1 opacity-60`} />
                                     ${d.base_price}
                                   </span>
+                                  {(d.pricing_tiers || []).length > 0 && (
+                                    <span className="text-[10px] text-indigo-500 font-bold">
+                                      · {t('tiers_count').replace('{count}', d.pricing_tiers.length)}
+                                    </span>
+                                  )}
                                   {stoppedCount > 0 && (
                                     <span className="text-[10px] text-orange-500 font-bold">
                                       <i className="fas fa-pause-circle mr-1" />{stoppedCount} {t('stopped')}
@@ -599,6 +617,15 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
                                         className={inputClass}
                                       />
                                     </FieldGroup>
+                                  </div>
+                                  <div className="mt-4">
+                                    <PricingTiersEditor
+                                      tiers={d.pricing_tiers || []}
+                                      basePrice={d.base_price}
+                                      onChange={nextTiers => updateDevice(index, 'pricing_tiers', nextTiers)}
+                                      language={language}
+                                      t={t}
+                                    />
                                   </div>
                                 </div>
 

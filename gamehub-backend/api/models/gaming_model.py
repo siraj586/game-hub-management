@@ -93,13 +93,19 @@ class Session(models.Model):
     def get_rental_cost(self, ref_time=None) -> Decimal:
         strategy = self.pricing_strategy
         if strategy == ResourceType.PRICING_FIXED:
-            return Decimal(
-                str(self.fixed_price or self.resource_unit.resource_type.base_price)
+            amount = (
+                self.fixed_price
+                if self.fixed_price is not None
+                else self.resource_unit.resource_type.base_price
             )
+            return Decimal(str(amount))
         if strategy == ResourceType.PRICING_PER_GAME:
-            return Decimal(
-                str(self.fixed_price or self.resource_unit.resource_type.base_price)
+            amount = (
+                self.fixed_price
+                if self.fixed_price is not None
+                else self.resource_unit.resource_type.base_price
             )
+            return Decimal(str(amount))
 
         # For prepaid sessions, charge only for the purchased duration
         if self.session_type == self.SESSION_PREPAID and self.prepaid_amount_usd is not None:

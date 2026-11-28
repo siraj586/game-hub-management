@@ -1,3 +1,5 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email
 from rest_framework import viewsets
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -7,7 +9,7 @@ from rest_framework.authtoken.views import ObtainAuthToken
 from rest_framework.authtoken.models import Token
 
 from api.models import User, FeatureFlag, StaffPermission
-from .auth_view import _shop_name_from_flags
+from .auth_view import _shop_name_from_flags, _set_shop_name
 from api.serializers import UserSerializer
 from api.throttles import LoginRateThrottle
 from .permissions_view import IsOwner
@@ -115,26 +117,76 @@ def build_permissions(user):
     }
 
 
-@api_view(["GET"])
-@permission_classes([IsAuthenticated])
-def current_user_profile(request):
-    user = request.user
+def _serialize_profile(user):
     permissions = build_permissions(user)
-
     flags = FeatureFlag.objects.all()
     feature_flags = {flag.key: flag.enabled for flag in flags}
+    return {
+        "id": user.id,
+        "username": user.username,
+        "email": user.email,
+        "role": user.role,
+        "is_superuser": user.is_superuser,
+        "permissions": permissions,
+        "features": feature_flags,
+        "shop_name": _shop_name_from_flags(),
+    }
 
-    shop_name = _shop_name_from_flags()
 
-    return Response(
-        {
-            "id": user.id,
-            "username": user.username,
-            "email": user.email,
-            "role": user.role,
-            "is_superuser": user.is_superuser,
-            "permissions": permissions,
-            "features": feature_flags,
-            "shop_name": shop_name,
-        }
-    )
+def _update_own_profile(request):
+    """Self-service profile edit. Every authenticated user may change their
+    own username/email/password (current password required for either).
+    Only owners (or superusers) may also rename the shop."""
+    user = request.user
+    data = request.data
+    is_owner = user.role == User.ROLE_OWNER or user.is_superuser
+
+    wants_username_change = "username" in data and (data.get("username") or "").strip() != user.username
+    wants_password_change = bool(data.get("new_password"))
+
+    if wants_username_change or wants_password_change:
+        current_password = data.get("current_password") or ""
+        if not current_password or not user.check_password(current_password):
+            raise ValidationError({"current_password": "Current password is incorrect."})
+
+    if "email" in data:
+        email = (data.get("email") or "").strip()
+        if email:
+            try:
+                validate_email(email)
+            except DjangoValidationError:
+                raise ValidationError({"email": "Enter a valid email address."})
+        user.email = email
+
+    if wants_username_change:
+        new_username = data.get("username").strip()
+        if not new_username:
+            raise ValidationError({"username": "Username cannot be blank."})
+        if User.objects.filter(username__iexact=new_username).exclude(id=user.id).exists():
+            raise ValidationError({"username": "This username is already taken."})
+        user.username = new_username
+
+    if wants_password_change:
+        new_password = data.get("new_password")
+        if len(new_password) < 6:
+            raise ValidationError({"new_password": "Password must be at least 6 characters."})
+        user.set_password(new_password)
+
+    user.save()
+
+    if "shop_name" in data:
+        if not is_owner:
+            raise ValidationError({"shop_name": "Only the owner can rename the shop."})
+        _set_shop_name(data.get("shop_name"))
+
+    return user
+
+
+@api_view(["GET", "PATCH"])
+@permission_classes([IsAuthenticated])
+def current_user_profile(request):
+    if request.method == "PATCH":
+        user = _update_own_profile(request)
+    else:
+        user = request.user
+    return Response(_serialize_profile(user))

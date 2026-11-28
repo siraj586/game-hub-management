@@ -23,6 +23,7 @@ class ResourceTypeViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
     def perform_update(self, serializer):
         old_obj = self.get_object()
         old_price = old_obj.base_price
+        old_tiers = old_obj.get_pricing_tiers()
         instance = serializer.save()
         if "base_price" in serializer.validated_data and old_price != instance.base_price:
             AuditLog.objects.create(
@@ -37,6 +38,20 @@ class ResourceTypeViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                     "resource_type_id": instance.id,
                     "old_price": str(old_price),
                     "new_price": str(instance.base_price),
+                },
+            )
+        new_tiers = instance.get_pricing_tiers()
+        if old_tiers != new_tiers:
+            AuditLog.objects.create(
+                user=self.request.user,
+                action_type=AuditLog.ACTION_UPDATE,
+                resource_type="Device Pricing",
+                resource_name=instance.name,
+                description="Updated pricing tiers.",
+                metadata={
+                    "resource_type_id": instance.id,
+                    "old_tiers": old_tiers,
+                    "new_tiers": new_tiers,
                 },
             )
 

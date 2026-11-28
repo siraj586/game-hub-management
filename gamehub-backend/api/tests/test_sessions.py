@@ -539,3 +539,306 @@ class SessionViewSetTests(BaseAPITestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_extend_prepaid_session_by_hours(self):
+        self.grant_staff_permission(can_start_session=True)
+        self.authenticate('staff')
+        planned_end = timezone.now() + timedelta(hours=1)
+        session = Session.objects.create(
+            customer_name="Prepaid Gamer",
+            resource_unit=self.ru1,
+            session_type=Session.SESSION_PREPAID,
+            duration_hours=Decimal("1.00"),
+            prepaid_amount_usd=Decimal("10.00"),
+            original_payment_currency="USD",
+            original_payment_amount=Decimal("10.00"),
+            planned_end_time=planned_end,
+        )
+
+        response = self.client.post(
+            f'{self.url}{session.id}/extend/',
+            {"durationHours": "0.5"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        session.refresh_from_db()
+        self.assertEqual(session.duration_hours, Decimal("1.50"))
+        self.assertEqual(session.prepaid_amount_usd, Decimal("15.00"))
+        self.assertEqual(session.original_payment_amount, Decimal("15.00"))
+        self.assertEqual(session.planned_end_time, planned_end + timedelta(hours=0.5))
+        self.assertTrue(
+            AuditLog.objects.filter(
+                resource_type="Session",
+                description__startswith="Extended session by",
+            ).exists()
+        )
+
+    def test_extend_prepaid_session_by_local_amount(self):
+        settings = CurrencySettings.get_solo()
+        settings.local_currency_enabled = True
+        settings.local_currency_code = "SYP"
+        settings.local_currency_name = "Syrian Pound"
+        settings.local_units_per_usd = Decimal("10000")
+        settings.save()
+
+        self.grant_staff_permission(can_start_session=True)
+        self.authenticate('staff')
+        planned_end = timezone.now() + timedelta(hours=1)
+        prepaid = Session.objects.create(
+            customer_name="Local Gamer",
+            resource_unit=self.ru1,
+            session_type=Session.SESSION_PREPAID,
+            duration_hours=Decimal("1.00"),
+            prepaid_amount_usd=Decimal("10.00"),
+            original_payment_currency="SYP",
+            original_payment_amount=Decimal("100000.00"),
+            planned_end_time=planned_end,
+        )
+
+        response = self.client.post(
+            f'{self.url}{prepaid.id}/extend/',
+            {"prepaidAmount": "50000", "paymentCurrency": "SYP"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        prepaid.refresh_from_db()
+        self.assertEqual(prepaid.duration_hours, Decimal("1.50"))
+        self.assertEqual(prepaid.prepaid_amount_usd, Decimal("15.00"))
+        self.assertEqual(prepaid.original_payment_amount, Decimal("150000.00"))
+
+        # Reject postpaid and ended sessions
+        ru2 = ResourceUnit.objects.create(resource_type=self.rt1, code="PC-02")
+        postpaid = Session.objects.create(
+            customer_name="Open Gamer", resource_unit=ru2, session_type=Session.SESSION_POSTPAID
+        )
+        post_resp = self.client.post(
+            f'{self.url}{postpaid.id}/extend/',
+            {"durationHours": "1"},
+            format="json",
+        )
+        self.assertEqual(post_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+        postpaid.end_session()
+        ended_resp = self.client.post(
+            f'{self.url}{postpaid.id}/extend/',
+            {"durationHours": "1"},
+            format="json",
+        )
+        self.assertEqual(ended_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_convert_prepaid_session_to_open(self):
+        self.grant_staff_permission(can_start_session=True)
+        self.authenticate('staff')
+        planned_end = timezone.now() + timedelta(hours=1)
+        session = Session.objects.create(
+            customer_name="Prepaid To Open",
+            resource_unit=self.ru1,
+            session_type=Session.SESSION_PREPAID,
+            duration_hours=Decimal("1.00"),
+            prepaid_amount_usd=Decimal("10.00"),
+            planned_end_time=planned_end,
+        )
+
+        response = self.client.post(f'{self.url}{session.id}/convert_to_open/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        session.refresh_from_db()
+        self.assertEqual(session.session_type, Session.SESSION_POSTPAID)
+        self.assertIsNone(session.planned_end_time)
+        self.assertIsNone(session.duration_hours)
+        self.assertIsNone(session.prepaid_amount_usd)
+        self.assertIn("converted_from_prepaid", session.metadata)
+        self.assertEqual(
+            session.metadata["converted_from_prepaid"]["previous_duration_hours"],
+            "1.00",
+        )
+        self.assertTrue(
+            AuditLog.objects.filter(
+                resource_type="Session",
+                description="Converted prepaid session to open-time (postpaid).",
+            ).exists()
+        )
+
+    def test_transfer_active_session_updates_station_and_price(self):
+        self.grant_staff_permission(can_start_session=True)
+        self.authenticate('staff')
+
+        rt_vip = ResourceType.objects.create(
+            name="PS5 VIP", code="PS5", prefix="PS", base_price=Decimal("20.00")
+        )
+        ru_vip = ResourceUnit.objects.create(resource_type=rt_vip, code="PS-01")
+        ru_occupied = ResourceUnit.objects.create(resource_type=rt_vip, code="PS-02")
+        ru_stopped = ResourceUnit.objects.create(
+            resource_type=rt_vip, code="PS-03", status=ResourceUnit.STATUS_STOPPED
+        )
+        Session.objects.create(
+            customer_name="Other", resource_unit=ru_occupied, session_type=Session.SESSION_POSTPAID
+        )
+
+        session = Session.objects.create(
+            customer_name="Moving Player",
+            resource_unit=self.ru1,
+            session_type=Session.SESSION_PREPAID,
+            duration_hours=Decimal("2.00"),
+            prepaid_amount_usd=Decimal("20.00"),
+            planned_end_time=timezone.now() + timedelta(hours=2),
+        )
+
+        # Reject occupied station
+        occ_resp = self.client.post(
+            f'{self.url}{session.id}/transfer_station/',
+            {"stationId": "PS-02"},
+            format="json",
+        )
+        self.assertEqual(occ_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Reject stopped station
+        stop_resp = self.client.post(
+            f'{self.url}{session.id}/transfer_station/',
+            {"stationId": "PS-03"},
+            format="json",
+        )
+        self.assertEqual(stop_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Valid transfer to different device type updates station and price
+        response = self.client.post(
+            f'{self.url}{session.id}/transfer_station/',
+            {"stationId": "PS-01", "reason": "Upgraded to VIP"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        session.refresh_from_db()
+        self.assertEqual(session.resource_unit, ru_vip)
+        self.assertEqual(session.effective_hourly_rate, Decimal("20.00"))
+        self.assertEqual(session.prepaid_amount_usd, Decimal("40.00"))
+        self.assertEqual(len(session.metadata.get("transfers", [])), 1)
+        self.assertEqual(session.metadata["transfers"][0]["from_station"], "PC-01")
+        self.assertEqual(session.metadata["transfers"][0]["to_station"], "PS-01")
+        self.assertEqual(session.metadata["transfers"][0]["reason"], "Upgraded to VIP")
+        self.assertTrue(
+            AuditLog.objects.filter(
+                resource_type="Session",
+                description__startswith="Transferred session from PC-01 to PS-01.",
+            ).exists()
+        )
+
+    def test_staff_can_start_session_with_server_pricing_tier(self):
+        self.rt1.metadata = {
+            "pricing_tiers": [
+                {"id": "multi", "label": "Multi (4P)", "price": "15.00"},
+                {"id": "vip", "label": "VIP", "price": "25.00"},
+            ]
+        }
+        self.rt1.save(update_fields=["metadata"])
+
+        self.grant_staff_permission(can_start_session=True)
+        self.authenticate('staff')
+
+        # Invalid tier is rejected
+        bad_resp = self.client.post(
+            self.url,
+            {
+                "name": "Bad Tier",
+                "stationId": "PC-01",
+                "sessionType": Session.SESSION_POSTPAID,
+                "pricingTierId": "nonexistent",
+            },
+            format="json",
+        )
+        self.assertEqual(bad_resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("pricingTierId", bad_resp.data)
+
+        # Valid server-defined tier works for staff without needing raw price override
+        response = self.client.post(
+            self.url,
+            {
+                "name": "Four Players",
+                "stationId": "PC-01",
+                "sessionType": Session.SESSION_PREPAID,
+                "pricingTierId": "multi",
+                "paymentCurrency": "USD",
+                "prepaidAmount": "30.00",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        session = Session.objects.get(id=response.data["id"])
+        self.assertEqual(session.effective_hourly_rate, Decimal("15.00"))
+        self.assertEqual(session.duration_hours, Decimal("2.00"))
+        self.assertEqual(response.data["pricingTier"]["id"], "multi")
+        self.assertEqual(response.data["pricingTier"]["label"], "Multi (4P)")
+
+    def test_change_session_pricing_tier_and_reset_to_standard(self):
+        self.rt1.metadata = {
+            "pricing_tiers": [
+                {"id": "multi", "label": "Multi (4P)", "price": "16.00"},
+            ]
+        }
+        self.rt1.save(update_fields=["metadata"])
+
+        self.grant_staff_permission(can_start_session=True)
+        self.authenticate('staff')
+
+        session = Session.objects.create(
+            customer_name="Switcher",
+            resource_unit=self.ru1,
+            session_type=Session.SESSION_PREPAID,
+            duration_hours=Decimal("2.00"),
+            prepaid_amount_usd=Decimal("20.00"),
+            planned_end_time=timezone.now() + timedelta(hours=2),
+        )
+
+        # Switch to Multi (4P)
+        resp1 = self.client.post(
+            f'{self.url}{session.id}/change_tier/',
+            {"pricingTierId": "multi"},
+            format="json",
+        )
+        self.assertEqual(resp1.status_code, status.HTTP_200_OK)
+        session.refresh_from_db()
+        self.assertEqual(session.effective_hourly_rate, Decimal("16.00"))
+        self.assertEqual(session.prepaid_amount_usd, Decimal("32.00"))
+        self.assertEqual(resp1.data["pricingTier"]["id"], "multi")
+
+        # Reset back to Standard (base_price = 10.00)
+        resp2 = self.client.post(
+            f'{self.url}{session.id}/change_tier/',
+            {"pricingTierId": ""},
+            format="json",
+        )
+        self.assertEqual(resp2.status_code, status.HTTP_200_OK)
+        session.refresh_from_db()
+        self.assertEqual(session.effective_hourly_rate, Decimal("10.00"))
+        self.assertEqual(session.prepaid_amount_usd, Decimal("20.00"))
+        self.assertIsNone(resp2.data["pricingTier"])
+        self.assertEqual(len(session.metadata.get("tier_changes", [])), 2)
+
+    def test_transfer_station_with_target_pricing_tier(self):
+        self.grant_staff_permission(can_start_session=True)
+        self.authenticate('staff')
+
+        rt_ps5 = ResourceType.objects.create(
+            name="PS5",
+            code="PS5_T",
+            prefix="PS5-",
+            base_price=Decimal("10.00"),
+            metadata={"pricing_tiers": [{"id": "multi", "label": "Multi (4P)", "price": "18.00"}]},
+        )
+        ru_ps5 = ResourceUnit.objects.create(resource_type=rt_ps5, code="PS5-01")
+        session = Session.objects.create(
+            customer_name="Mover",
+            resource_unit=self.ru1,
+            session_type=Session.SESSION_POSTPAID,
+        )
+
+        response = self.client.post(
+            f'{self.url}{session.id}/transfer_station/',
+            {"stationId": "PS5-01", "pricingTierId": "multi", "reason": "Joined by friends"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        session.refresh_from_db()
+        self.assertEqual(session.resource_unit, ru_ps5)
+        self.assertEqual(session.effective_hourly_rate, Decimal("18.00"))
+        self.assertEqual(response.data["pricingTier"]["id"], "multi")

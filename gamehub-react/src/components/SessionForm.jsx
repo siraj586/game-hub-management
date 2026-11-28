@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { hasPermission } from '../utils/permissions';
 import {
@@ -8,14 +8,25 @@ import {
   getCurrencyOptions,
 } from '../utils/currency';
 
+const getDeviceStations = (activeDevice) => {
+  if (!activeDevice) return [];
+  if (activeDevice.stations?.length) return activeDevice.stations;
+  const opts = [];
+  for (let i = 1; i <= activeDevice.count; i += 1) {
+    const code = `${activeDevice.prefix}${i.toString().padStart(2, '0')}`;
+    opts.push({ code, status: 'ACTIVE', isStopped: false, statusLabel: 'Working' });
+  }
+  return opts;
+};
+
 const SessionForm = () => {
   const { devices, addSession, isStationActive, permissions, currencySettings, showAlert, t } = useApp();
   const [name, setName] = useState('');
 
   const canStartSession = hasPermission(permissions, 'can_start_session');
-  const canEditPricing = permissions?.manage_settings;
   const [deviceType, setDeviceType] = useState('');
   const [stationId, setStationId] = useState('');
+  const [selectedTierId, setSelectedTierId] = useState('');
   const [sessionType, setSessionType] = useState('PRE');
   const [durationHours, setDurationHours] = useState(1);
   const [paymentCurrency, setPaymentCurrency] = useState(BASE_CURRENCY);
@@ -24,18 +35,12 @@ const SessionForm = () => {
   const selectedDeviceType = deviceType || devices[0]?.id || '';
   const activeDevice = devices.find(d => d.id === selectedDeviceType);
   const strategy = activeDevice ? (activeDevice.pricing_strategy || 'HOURLY') : 'HOURLY';
-  const pricePerHour = activeDevice?.base_price || 0;
-  const fixedPrice = activeDevice?.base_price || 0;
-  const stations = useMemo(() => {
-    if (!activeDevice) return [];
-    if (activeDevice.stations?.length) return activeDevice.stations;
-    const opts = [];
-    for (let i = 1; i <= activeDevice.count; i += 1) {
-      const code = `${activeDevice.prefix}${i.toString().padStart(2, '0')}`;
-      opts.push({ code, status: 'ACTIVE', isStopped: false, statusLabel: 'Working' });
-    }
-    return opts;
-  }, [activeDevice]);
+  const pricingTiers = activeDevice?.pricing_tiers || [];
+  const selectedTier = pricingTiers.find(tier => tier.id === selectedTierId) || null;
+  const activePrice = selectedTier ? Number(selectedTier.price) : Number(activeDevice?.base_price || 0);
+  const pricePerHour = activePrice;
+  const fixedPrice = activePrice;
+  const stations = getDeviceStations(activeDevice);
   const selectedStation = stations.find(station => station.code === stationId)
     || stations.find(station => !station.isStopped && !isStationActive(station.code))
     || stations[0];
@@ -76,14 +81,14 @@ const SessionForm = () => {
       deviceType: selectedDeviceType,
       stationId: selectedStationId,
       sessionType: strategy === 'HOURLY' ? sessionType : 'POST',
-      pricePerHour: canEditPricing && strategy === 'HOURLY' ? parseFloat(pricePerHour) : null,
-      fixedPrice: canEditPricing && strategy !== 'HOURLY' ? parseFloat(fixedPrice) : null,
+      pricingTierId: selectedTier?.id || null,
       paymentCurrency: selectedPaymentCurrency,
       prepaidAmount: (strategy === 'HOURLY' && sessionType === 'PRE' && prepaidAmount) ? parseFloat(prepaidAmount) : null,
       durationHours: (strategy === 'HOURLY' && sessionType === 'PRE') ? parseFloat(durationHours) : null,
     });
     setName('');
     setPrepaidAmount('');
+    setSelectedTierId('');
   };
 
   return (
@@ -107,6 +112,7 @@ const SessionForm = () => {
             onChange={e => {
               setDeviceType(e.target.value);
               setStationId('');
+              setSelectedTierId('');
             }}
             className="mt-1 w-full px-3 py-2 rounded-xl border focus:ring-rose-500 dark:bg-gray-700 bg-white dark:border-gray-600 border-gray-300 dark:text-white"
           >
@@ -128,6 +134,44 @@ const SessionForm = () => {
           </select>
         </div>
       </div>
+
+      {pricingTiers.length > 0 && (
+        <div>
+          <label className="block text-sm font-medium dark:text-gray-300 text-gray-700 mb-1.5">
+            {t('pricing_mode')}
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedTierId('')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                !selectedTier
+                  ? 'bg-rose-500 text-white border-rose-500 shadow-sm'
+                  : 'dark:bg-gray-700/60 bg-gray-50 dark:border-gray-600 border-gray-300 dark:text-gray-200 text-gray-700 hover:border-rose-400'
+              }`}
+            >
+              {t('standard_rate')} (${Number(activeDevice?.base_price || 0).toFixed(2)})
+            </button>
+            {pricingTiers.map((tier) => {
+              const active = selectedTier?.id === tier.id;
+              return (
+                <button
+                  key={tier.id}
+                  type="button"
+                  onClick={() => setSelectedTierId(tier.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                    active
+                      ? 'bg-rose-500 text-white border-rose-500 shadow-sm'
+                      : 'dark:bg-gray-700/60 bg-gray-50 dark:border-gray-600 border-gray-300 dark:text-gray-200 text-gray-700 hover:border-rose-400'
+                  }`}
+                >
+                  {tier.label} (${Number(tier.price || 0).toFixed(2)})
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {strategy === 'HOURLY' ? (
         <div className="grid grid-cols-3 gap-3">

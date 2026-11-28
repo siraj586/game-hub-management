@@ -35,6 +35,36 @@ class BulkSetupAndAnalyticsTests(BaseAPITestCase):
         self.assertEqual(InventoryCategory.objects.filter(code="FOOD").count(), 1)
         self.assertEqual(InventoryItem.objects.filter(name="Burger").count(), 1)
 
+    def test_bulk_setup_persists_device_pricing_tiers(self):
+        self.authenticate('owner')
+        data = {
+            "feature_flags": [{"key": "shop_name", "enabled": True, "config": {"name": "Arena"}}],
+            "resource_types": [
+                {
+                    "code": "PS5",
+                    "name": "PlayStation 5",
+                    "prefix": "PS5-",
+                    "pricing_strategy": "HOURLY",
+                    "base_price": "3.00",
+                    "pricing_tiers": [
+                        {"id": "multi", "label": "Multi (4P)", "price": "5.00"},
+                        {"id": "vip", "label": "VIP", "price": "8.00"},
+                    ],
+                }
+            ],
+            "resource_units": [{"code": "PS5-01", "resource_type_code": "PS5"}],
+            "inventory_categories": [],
+            "inventory_items": [],
+        }
+        response = self.client.post(self.setup_url, data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        rt = ResourceType.objects.get(code="PS5")
+        tiers = rt.get_pricing_tiers()
+        self.assertEqual(len(tiers), 2)
+        self.assertEqual(tiers[0], {"id": "multi", "label": "Multi (4P)", "price": "5.00"})
+        self.assertEqual(tiers[1], {"id": "vip", "label": "VIP", "price": "8.00"})
+
     def test_analytics_owner(self):
         self.authenticate('owner')
 

@@ -10,9 +10,9 @@ const StatCard = ({ title, value, secondaryValue, icon, trend, trendUp, subText,
         <p className="text-[11px] sm:text-xs font-bold dark:text-gray-400 text-gray-500 group-hover:text-rose-500 transition-colors uppercase tracking-tight">{title}</p>
         <div className="text-xl sm:text-2xl font-bold mt-1 dark:text-white text-gray-800 break-words">{value}</div>
         {secondaryValue && (
-          <p className="text-xs sm:text-sm font-black text-indigo-500 dark:text-indigo-300 mt-1 break-words">
+          <div className="text-xs sm:text-sm font-black text-indigo-500 dark:text-indigo-300 mt-1 break-words space-y-0.5">
             {secondaryValue}
-          </p>
+          </div>
         )}
         {subText && <p className="text-xs text-gray-400 mt-1">{subText}</p>}
         {trend && (

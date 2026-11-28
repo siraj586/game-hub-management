@@ -90,7 +90,7 @@ const FinalizeModal = ({ sessionId, onClose }) => {
 
             <div className="py-2 text-[11px] text-gray-800">
               <div className="receipt-item"><span>CUSTOMER:</span><span>{session.name}</span></div>
-              <div className="receipt-item"><span>STATION:</span><span>{session.stationId}</span></div>
+              <div className="receipt-item"><span>STATION:</span><span>{session.stationId}{session.pricingTier?.label ? ` (${session.pricingTier.label})` : ''}</span></div>
               <div className="receipt-item"><span>CASHIER:</span><span>{currentUser?.username || '-'}</span></div>
               <div className="receipt-item"><span>PAYMENT:</span><span>Cash</span></div>
               <div className="receipt-item"><span>TIME:</span><span>{formatDuration(elapsedMinutes)}</span></div>

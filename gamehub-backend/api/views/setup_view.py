@@ -13,6 +13,7 @@ from api.models import (
     InventoryItem,
     AuditLog,
 )
+from api.models.resource_model import normalize_pricing_tiers
 from .permissions_view import IsOwner
 
 
@@ -41,6 +42,21 @@ class BulkSetupView(APIView):
         for item in resource_types:
             existing_type = ResourceType.objects.filter(code=item["code"]).first()
             old_p = Decimal(str(existing_type.base_price)) if existing_type else None
+            old_tiers = existing_type.get_pricing_tiers() if existing_type else []
+            metadata = dict(item.get("metadata") or {})
+            if "pricing_tiers" in item or "pricing_tiers" in metadata:
+                raw_tiers = (
+                    item["pricing_tiers"]
+                    if "pricing_tiers" in item
+                    else metadata.get("pricing_tiers")
+                )
+                try:
+                    metadata["pricing_tiers"] = normalize_pricing_tiers(raw_tiers)
+                except DjangoValidationError as exc:
+                    raise serializers.ValidationError({"resource_types": exc.message})
+            elif existing_type and "pricing_tiers" in (existing_type.metadata or {}):
+                metadata["pricing_tiers"] = existing_type.get_pricing_tiers()
+
             obj, created = ResourceType.objects.update_or_create(
                 code=item["code"],
                 defaults={
@@ -50,7 +66,7 @@ class BulkSetupView(APIView):
                         "pricing_strategy", ResourceType.PRICING_HOURLY
                     ),
                     "base_price": item.get("base_price", 0),
-                    "metadata": item.get("metadata", {}),
+                    "metadata": metadata,
                     "is_active": item.get("is_active", True),
                 },
             )
@@ -70,6 +86,21 @@ class BulkSetupView(APIView):
                             "source": "bulk_setup",
                         },
                     )
+            new_tiers = obj.get_pricing_tiers()
+            if not created and old_tiers != new_tiers:
+                AuditLog.objects.create(
+                    user=request.user,
+                    action_type=AuditLog.ACTION_UPDATE,
+                    resource_type="Device Pricing",
+                    resource_name=obj.name,
+                    description="System update: Updated pricing tiers.",
+                    metadata={
+                        "resource_type_id": obj.id,
+                        "old_tiers": old_tiers,
+                        "new_tiers": new_tiers,
+                        "source": "bulk_setup",
+                    },
+                )
             type_map[obj.code] = obj
 
         incoming_type_codes = [item["code"] for item in resource_types]

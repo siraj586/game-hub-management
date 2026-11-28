@@ -1,10 +1,54 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from api.models import ResourceType, ResourceUnit
+from api.models.resource_model import normalize_pricing_tiers
+
 
 class ResourceTypeSerializer(serializers.ModelSerializer):
+    pricing_tiers = serializers.ListField(
+        child=serializers.DictField(), required=False
+    )
+
     class Meta:
         model = ResourceType
-        fields = "__all__"
+        fields = [
+            "id",
+            "name",
+            "code",
+            "prefix",
+            "pricing_strategy",
+            "base_price",
+            "metadata",
+            "pricing_tiers",
+            "is_active",
+        ]
+
+    def validate_pricing_tiers(self, value):
+        try:
+            return normalize_pricing_tiers(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.message)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["pricing_tiers"] = instance.get_pricing_tiers()
+        return data
+
+    def create(self, validated_data):
+        tiers = validated_data.pop("pricing_tiers", None)
+        if tiers is not None:
+            meta = dict(validated_data.get("metadata") or {})
+            meta["pricing_tiers"] = tiers
+            validated_data["metadata"] = meta
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        tiers = validated_data.pop("pricing_tiers", None)
+        if tiers is not None:
+            meta = dict(validated_data.get("metadata", instance.metadata) or {})
+            meta["pricing_tiers"] = tiers
+            validated_data["metadata"] = meta
+        return super().update(instance, validated_data)
 
 class ResourceUnitSerializer(serializers.ModelSerializer):
     resource_type_name = serializers.CharField(

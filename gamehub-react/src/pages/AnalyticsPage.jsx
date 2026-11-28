@@ -114,8 +114,43 @@ const AnalyticsPage = () => {
   );
 
   const formatUsd = (value) => formatCurrencyAmount(value, BASE_CURRENCY);
-  const formatLocal = (value) =>
-    dualCurrencyEnabled ? formatCurrencyAmount(usdToLocal(value, currencySettings), localCurrency) : null;
+
+  // Local-currency secondary value for figures that are NOT real cash received
+  // (net profit, expenses, capital) — always labeled as an estimate so it can
+  // never be mistaken for money actually in the register.
+  const formatLocalEstimate = (value) => {
+    if (!dualCurrencyEnabled) return null;
+    const amount = formatCurrencyAmount(usdToLocal(value, currencySettings), localCurrency);
+    return (
+      <span title={t('estimate_disclaimer')}>
+        {`≈ ${amount} (${t('estimated_today_rate_label')})`}
+      </span>
+    );
+  };
+
+  // Revenue secondary value shows BOTH the real cash actually received in
+  // local currency (from closed-day records) and a today's-rate estimate of
+  // the full USD revenue, clearly labeled so they can't be confused.
+  const actualLocalReceived = Number(activeAnalytics?.actualLocalReceived || 0);
+  const revenueLocalSecondary = dualCurrencyEnabled ? (
+    <>
+      {actualLocalReceived > 0 && (
+        <div>
+          {`${t('actual_received_label')}: ${actualLocalReceived.toLocaleString()} ${localCurrency}`}
+        </div>
+      )}
+      {todayRate && (
+        <div className="font-semibold text-indigo-400 dark:text-indigo-300/80" title={t('estimate_disclaimer')}>
+          {`≈ ${Math.round(todayRevenue * todayRate).toLocaleString()} ${localCurrency} (${t('estimated_today_rate_label')})`}
+        </div>
+      )}
+      {!actualLocalReceived && !todayRate && unknownCount > 0 && (
+        <div>{t(unknownCount > 1 ? 'unknown_txns_excluded' : 'unknown_txn_excluded').replace('{count}', unknownCount)}</div>
+      )}
+    </>
+  ) : unknownCount > 0 ? (
+    t(unknownCount > 1 ? 'unknown_txns_excluded' : 'unknown_txn_excluded').replace('{count}', unknownCount)
+  ) : null;
 
   // Badge showing how a transaction was actually paid
   const PaymentBadge = ({ currency, paidAmount }) => {
@@ -290,13 +325,7 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
         <StatCard
           title={t('total_revenue')}
           value={formatUsd(todayRevenue)}
-          secondaryValue={
-            dualCurrencyEnabled && todayRate
-              ? `≈ ${Math.round(todayRevenue * todayRate).toLocaleString()} ${localCurrency} (${t('today_rate')})`
-              : unknownCount > 0
-              ? t(unknownCount > 1 ? 'unknown_txns_excluded' : 'unknown_txn_excluded').replace('{count}', unknownCount)
-              : null
-          }
+          secondaryValue={revenueLocalSecondary}
           icon="fa-coins"
           trend={revenueTrend.text}
           trendUp={revenueTrend.up}
@@ -305,7 +334,7 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
           <StatCard
             title={t('net_profit')}
             value={formatUsd(netProfit)}
-            secondaryValue={formatLocal(netProfit)}
+            secondaryValue={formatLocalEstimate(netProfit)}
             icon="fa-chart-line"
             subText={monthlyExpenses > 0 ? t('after_monthly_expenses') : t('after_inventory')}
           />
@@ -314,7 +343,7 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
           <StatCard
             title={t('monthly_expenses')}
             value={formatUsd(monthlyExpenses)}
-            secondaryValue={formatLocal(monthlyExpenses)}
+            secondaryValue={formatLocalEstimate(monthlyExpenses)}
             icon="fa-receipt"
             subText={t('deducted_from_profit')}
           />
@@ -323,7 +352,7 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
           <StatCard
             title={t('sales_capital')}
             value={formatUsd(salesCapital)}
-            secondaryValue={formatLocal(salesCapital)}
+            secondaryValue={formatLocalEstimate(salesCapital)}
             icon="fa-boxes-stacked"
             subText={t('standalone_sales_cost')}
           />
@@ -332,7 +361,7 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
           <StatCard
             title={t('inventory_cost')}
             value={formatUsd(activeAnalytics?.totalCost || 0)}
-            secondaryValue={formatLocal(activeAnalytics?.totalCost || 0)}
+            secondaryValue={formatLocalEstimate(activeAnalytics?.totalCost || 0)}
             icon="fa-box-open"
             subText={`${t('sales')}: ${formatUsd(salesCapital)} | ${t('sessions')}: ${formatUsd(sessionProductCost)}`}
           />

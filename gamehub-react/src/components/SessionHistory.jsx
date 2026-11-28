@@ -74,6 +74,11 @@ const SessionHistory = ({ onViewReceipt }) => {
                     <td className="px-4 py-2 font-medium dark:text-white text-gray-800">{session.name}</td>
                     <td className="px-4 py-2 dark:text-gray-300 text-gray-700">
                       {session.stationId} <span className="text-xs opacity-70">({session.deviceType})</span>
+                      {session.pricingTier?.label && (
+                        <span className="ms-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-300">
+                          {session.pricingTier.label}
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-2 text-xs dark:text-gray-400 text-gray-500">
                       {new Date(session.startTime).toLocaleTimeString()} - {new Date(session.endTime).toLocaleTimeString()}

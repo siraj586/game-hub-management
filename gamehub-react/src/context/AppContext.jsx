@@ -33,6 +33,7 @@ const normalizeSession = (session) => ({
   plannedEndTime: session.plannedEndTime || session.planned_end_time || null,
   isPaused: session.isPaused ?? session.is_paused ?? false,
   lastPauseTime: session.lastPauseTime || session.last_pause_time || null,
+  pricingTier: session.pricingTier || session.metadata?.pricing_tier || null,
 });
 
 const normalizeCafeItem = (item, currencySettings = defaultCurrencySettings) => ({
@@ -102,6 +103,9 @@ const apiErrorMessage = (error, fallback = 'Something went wrong') => {
   if (typeof data === 'string') return data;
   if (data.error) return data.error;
   if (data.detail) return data.detail;
+  const firstFieldError = Object.values(data)[0];
+  if (Array.isArray(firstFieldError) && typeof firstFieldError[0] === 'string') return firstFieldError[0];
+  if (typeof firstFieldError === 'string') return firstFieldError;
   return JSON.stringify(data);
 };
 
@@ -234,6 +238,9 @@ const translations = {
     unknown_txn_excluded: "{count} unknown txn excluded",
     unknown_txns_excluded: "{count} unknown txns excluded",
     usd_received: "USD received",
+    actual_received_label: "Actually received",
+    estimated_today_rate_label: "Estimate at today's rate",
+    estimate_disclaimer: "This is an approximation, not real cash — it changes when the exchange rate changes",
     failed_close_day: "Failed to close the day. Please try again.",
     syrian_pound: "Syrian Pound",
     lebanese_pound: "Lebanese Pound",
@@ -481,6 +488,19 @@ const translations = {
     stopped: "Stopped",
     working: "Working",
     save_changes: "Save Changes",
+    edit_profile: "Edit Profile",
+    my_profile: "My Profile",
+    profile_subtitle: "Update your account details and password.",
+    email: "Email",
+    email_optional: "Email (optional)",
+    current_password: "Current Password",
+    new_password: "New Password",
+    confirm_new_password: "Confirm New Password",
+    leave_blank_to_keep_password: "Leave blank to keep your current password",
+    current_password_required_hint: "Required to change your username or password",
+    shop_name_label: "Shop / Center Name",
+    passwords_do_not_match: "New passwords do not match.",
+    profile_updated_success: "Profile updated successfully.",
     rerun_setup_confirm: "This will take you back to the Setup Wizard. Continue?",
     settings_devices_required: "All fields must be filled out for devices.",
     settings_duplicate_device: "Device ID \"{id}\" is duplicated.",
@@ -562,6 +582,39 @@ const translations = {
     return_to_app: "Return to App",
     initial_setup: "Initial Setup",
     initial_setup_subtitle: "Initial Setup - takes less than a minute",
+    extend_time: "Extend Time",
+    extend_session_title: "Extend Prepaid Session",
+    extend_by_hours: "By Hours",
+    extend_by_amount: "By Amount",
+    additional_hours: "Additional Hours",
+    additional_amount: "Additional Amount",
+    quick_extend: "Quick Add",
+    confirm_extend: "Extend Session",
+    convert_to_open: "Convert to Open",
+    confirm_convert_to_open: "Convert this prepaid session to open-time (postpaid)? Billing will continue by actual play time until checkout.",
+    transfer_station: "Transfer Station",
+    transfer_session_title: "Transfer to Another Station",
+    current_station: "Current Station",
+    target_station: "Target Station",
+    transfer_reason_optional: "Reason (optional)",
+    transfer_reason_placeholder: "e.g. Controller issue, player switched to VIP...",
+    price_change_notice: "Hourly rate will change from {old} to {new}.",
+    no_available_stations: "No other active available stations right now.",
+    confirm_transfer: "Confirm Transfer",
+    added_cost_preview: "Added play cost",
+    added_time_preview: "Added play time",
+    pricing_tiers: "Pricing Modes / Tiers (Optional)",
+    pricing_tiers_hint: "Base price is the default rate. Add extra modes like Multi (4P) or VIP.",
+    standard_rate: "Standard",
+    pricing_mode: "Pricing Mode",
+    tier_label: "Mode Name",
+    tier_price: "Price ($)",
+    add_tier_multi: "+ Multi (4P)",
+    add_tier_vip: "+ VIP",
+    add_tier_custom: "+ Custom Mode",
+    tier_label_required: "All pricing modes must have a name and a valid non-negative price.",
+    change_pricing_tier: "Change Pricing Mode",
+    tiers_count: "+{count} modes",
   },
   ar: {
     income_today: "إيرادات اليوم",
@@ -612,6 +665,9 @@ const translations = {
     unknown_txn_excluded: "{count} معاملة غير معروفة مستبعدة",
     unknown_txns_excluded: "{count} معاملات غير معروفة مستبعدة",
     usd_received: "المستلم بالدولار",
+    actual_received_label: "المقبوض الفعلي",
+    estimated_today_rate_label: "تقدير بسعر اليوم",
+    estimate_disclaimer: "هذا تقريب فقط وليس مبلغاً مقبوضاً فعلياً — يتغير مع تغيّر سعر الصرف",
     failed_close_day: "فشل إغلاق اليوم. حاول مجدداً.",
     syrian_pound: "الليرة السورية",
     lebanese_pound: "الليرة اللبنانية",
@@ -853,6 +909,19 @@ const translations = {
     stopped: "متوقف",
     working: "يعمل",
     save_changes: "حفظ التغييرات",
+    edit_profile: "تعديل الملف الشخصي",
+    my_profile: "ملفي الشخصي",
+    profile_subtitle: "تحديث بيانات حسابك وكلمة المرور.",
+    email: "البريد الإلكتروني",
+    email_optional: "البريد الإلكتروني (اختياري)",
+    current_password: "كلمة المرور الحالية",
+    new_password: "كلمة المرور الجديدة",
+    confirm_new_password: "تأكيد كلمة المرور الجديدة",
+    leave_blank_to_keep_password: "اتركه فارغاً للاحتفاظ بكلمة المرور الحالية",
+    current_password_required_hint: "مطلوبة لتغيير اسم المستخدم أو كلمة المرور",
+    shop_name_label: "اسم المتجر / المركز",
+    passwords_do_not_match: "كلمتا المرور الجديدتان غير متطابقتين.",
+    profile_updated_success: "تم تحديث الملف الشخصي بنجاح.",
     rerun_setup_confirm: "سيتم نقلك إلى معالج الإعداد من جديد. هل تريد المتابعة؟",
     settings_devices_required: "يجب تعبئة جميع حقول الأجهزة.",
     settings_duplicate_device: "معرّف الجهاز \"{id}\" مكرر.",
@@ -934,6 +1003,39 @@ const translations = {
     return_to_app: "العودة إلى التطبيق",
     initial_setup: "الإعداد الأولي",
     initial_setup_subtitle: "الإعداد الأولي - يستغرق أقل من دقيقة",
+    extend_time: "تمديد الوقت",
+    extend_session_title: "تمديد جلسة مسبقة الدفع",
+    extend_by_hours: "حسب الساعات",
+    extend_by_amount: "حسب المبلغ",
+    additional_hours: "ساعات إضافية",
+    additional_amount: "مبلغ إضافي",
+    quick_extend: "إضافة سريعة",
+    confirm_extend: "تأكيد التمديد",
+    convert_to_open: "تحويل لمفتوح",
+    confirm_convert_to_open: "هل تريد تحويل هذه الجلسة إلى وقت مفتوح؟ سيستمر احتساب التكلفة حسب وقت اللعب الفعلي حتى الإنهاء.",
+    transfer_station: "نقل الجهاز",
+    transfer_session_title: "نقل الجلسة إلى جهاز آخر",
+    current_station: "الجهاز الحالي",
+    target_station: "الجهاز الجديد",
+    transfer_reason_optional: "السبب (اختياري)",
+    transfer_reason_placeholder: "مثلاً: عطل في اليد، طلب اللاعب التبديل إلى VIP...",
+    price_change_notice: "سيتغير سعر الساعة من {old} إلى {new}.",
+    no_available_stations: "لا توجد أجهزة أخرى متاحة حالياً.",
+    confirm_transfer: "تأكيد النقل",
+    added_cost_preview: "تكلفة اللعب المضافة",
+    added_time_preview: "الوقت المضاف",
+    pricing_tiers: "شرائح التسعير / الأوضاع (اختياري)",
+    pricing_tiers_hint: "السعر الأساسي هو الافتراضي. أضف أوضاعاً إضافية مثل رباعي (4 يدات) أو VIP.",
+    standard_rate: "عادي",
+    pricing_mode: "وضع التسعير",
+    tier_label: "اسم الوضع",
+    tier_price: "السعر ($)",
+    add_tier_multi: "+ رباعي (4 يدات)",
+    add_tier_vip: "+ VIP",
+    add_tier_custom: "+ وضع مخصص",
+    tier_label_required: "يجب إدخال اسم وسعر صالح (0 أو أكثر) لكل وضع تسعير.",
+    change_pricing_tier: "تغيير وضع التسعير",
+    tiers_count: "+{count} أوضاع",
   }
 };
 
@@ -1085,6 +1187,9 @@ export const AppProvider = ({ children }) => {
 
       const mappedDevices = types.map(t => {
         const typeUnits = units.filter(u => u.resource_type === t.id);
+        const rawTiers = Array.isArray(t.pricing_tiers)
+          ? t.pricing_tiers
+          : (Array.isArray(t.metadata?.pricing_tiers) ? t.metadata.pricing_tiers : []);
         return {
           id: t.code,
           name: t.name,
@@ -1092,7 +1197,12 @@ export const AppProvider = ({ children }) => {
           count: typeUnits.length,
           stations: typeUnits.map(normalizeResourceUnit),
           pricing_strategy: t.pricing_strategy,
-          base_price: parseFloat(t.base_price) || 0
+          base_price: parseFloat(t.base_price) || 0,
+          pricing_tiers: rawTiers.map(tier => ({
+            id: tier.id || '',
+            label: tier.label || '',
+            price: parseFloat(tier.price) || 0,
+          })),
         };
       });
       setDevices(mappedDevices);
@@ -1250,6 +1360,27 @@ export const AppProvider = ({ children }) => {
     }
   };
 
+  const updateOwnProfile = async (profileData) => {
+    try {
+      const res = await axios.patch('/auth/me/', profileData);
+      setCurrentUser({
+        id: res.data.id,
+        username: res.data.username,
+        email: res.data.email,
+        role: res.data.role,
+        is_superuser: res.data.is_superuser,
+      });
+      setPermissions(res.data.permissions || {});
+      if (res.data.shop_name) {
+        setSystemName(res.data.shop_name);
+        localStorage.setItem('gamehub_system_name', res.data.shop_name);
+      }
+      return { success: true };
+    } catch (e) {
+      return { success: false, message: apiErrorMessage(e, 'Error updating profile') };
+    }
+  };
+
   const deleteUser = async (id) => {
     const confirmed = await showConfirm({
       title: t('dialog_delete'),
@@ -1399,6 +1530,56 @@ export const AppProvider = ({ children }) => {
     }
   };
 
+  const extendSession = async (sessionId, payload) => {
+    try {
+      const res = await axios.post(`/sessions/${sessionId}/extend/`, payload);
+      setSessions(prev => prev.map(s => s.id === sessionId ? normalizeSession(res.data) : s));
+      return true;
+    } catch (e) {
+      await showAlert(apiErrorMessage(e, 'Error extending session'), { title: t('dialog_error'), variant: 'danger' });
+      return false;
+    }
+  };
+
+  const convertSessionToOpen = async (sessionId) => {
+    const confirmed = await showConfirm({
+      title: t('convert_to_open'),
+      message: t('confirm_convert_to_open'),
+      confirmText: t('convert_to_open'),
+    });
+    if (!confirmed) return false;
+    try {
+      const res = await axios.post(`/sessions/${sessionId}/convert_to_open/`);
+      setSessions(prev => prev.map(s => s.id === sessionId ? normalizeSession(res.data) : s));
+      return true;
+    } catch (e) {
+      await showAlert(apiErrorMessage(e, 'Error converting session'), { title: t('dialog_error'), variant: 'danger' });
+      return false;
+    }
+  };
+
+  const transferSessionStation = async (sessionId, payload) => {
+    try {
+      const res = await axios.post(`/sessions/${sessionId}/transfer_station/`, payload);
+      setSessions(prev => prev.map(s => s.id === sessionId ? normalizeSession(res.data) : s));
+      return true;
+    } catch (e) {
+      await showAlert(apiErrorMessage(e, 'Error transferring session'), { title: t('dialog_error'), variant: 'danger' });
+      return false;
+    }
+  };
+
+  const changeSessionTier = async (sessionId, pricingTierId = '') => {
+    try {
+      const res = await axios.post(`/sessions/${sessionId}/change_tier/`, { pricingTierId });
+      setSessions(prev => prev.map(s => s.id === sessionId ? normalizeSession(res.data) : s));
+      return true;
+    } catch (e) {
+      await showAlert(apiErrorMessage(e, 'Error changing pricing mode'), { title: t('dialog_error'), variant: 'danger' });
+      return false;
+    }
+  };
+
   const addOrderToSession = async (sessionId, inventoryItemId, name, price, quantity = 1) => {
     try {
       const res = await axios.post(`/sessions/${sessionId}/add_order/`, {
@@ -1462,6 +1643,11 @@ export const AppProvider = ({ children }) => {
         prefix: d.prefix,
         pricing_strategy: d.pricing_strategy || 'HOURLY',
         base_price: d.base_price || 0,
+        pricing_tiers: (d.pricing_tiers || []).map(tier => ({
+          id: tier.id || '',
+          label: (tier.label || '').trim(),
+          price: Number(tier.price || 0),
+        })),
       }));
 
       const resource_units = [];
@@ -1634,9 +1820,10 @@ export const AppProvider = ({ children }) => {
       currencySettings, monthlyExpenseSettings, monthlyExpenses,
       toggleDarkMode, toggleLanguage, login, logout, bootstrapOwner, fetchBootstrapStatus, completeSetup, resetSetup,
       addSession, endSession, deleteSession, togglePauseSession,
+      extendSession, convertSessionToOpen, transferSessionStation, changeSessionTier,
       addOrderToSession, removeOrderFromSession, checkAutoEnd, saveSettings,
       saveMonthlyExpenseSettings, saveMonthlyExpense, saveCurrencySettings, correctSession,
-      saveInventoryItems, deleteInventoryItem, isStationActive, makeDirectSale, addUser, updateUser, deleteUser, clearAuditLogs,
+      saveInventoryItems, deleteInventoryItem, isStationActive, makeDirectSale, addUser, updateUser, deleteUser, updateOwnProfile, clearAuditLogs,
       clearAllActivity,
       fetchData,
       showAlert, showConfirm, t

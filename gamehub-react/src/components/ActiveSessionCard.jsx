@@ -3,17 +3,31 @@ import { useApp } from '../context/AppContext';
 import { getActiveDurationMs, formatRemaining, getDeviceColorTone, getDeviceTintStyle } from '../utils/helpers';
 import { hasAnyPermission, hasPermission } from '../utils/permissions';
 
-const ActiveSessionCard = ({ session, onOpenBuffet }) => {
-  const { darkMode, togglePauseSession, endSession, removeOrderFromSession, permissions, showConfirm, t } = useApp();
+const ActiveSessionCard = ({ session, onOpenBuffet, onOpenExtend, onOpenTransfer, onOpenChangeTier }) => {
+  const {
+    darkMode,
+    devices,
+    togglePauseSession,
+    endSession,
+    convertSessionToOpen,
+    removeOrderFromSession,
+    permissions,
+    showConfirm,
+    t,
+  } = useApp();
   const canAddOrder = hasPermission(permissions, 'can_add_session_order');
   const [display, setDisplay] = useState({ timer: '00:00:00', cost: 0, pulsing: false });
+  const deviceConfig = devices.find((d) => d.id === session.deviceType);
+  const hasPricingTiers = (deviceConfig?.pricing_tiers || []).length > 0;
 
+  const canStartSession = hasPermission(permissions, 'can_start_session');
   const canPauseOrResume = session.isPaused
     ? hasPermission(permissions, 'can_resume_session')
     : hasPermission(permissions, 'can_pause_session');
   const canEndSession = hasPermission(permissions, 'can_end_session');
   const canRemoveOrder = hasPermission(permissions, 'can_remove_session_order');
   const canActOnSession = hasAnyPermission(permissions, [
+    'can_start_session',
     'can_pause_session',
     'can_resume_session',
     'can_end_session',
@@ -132,6 +146,11 @@ const ActiveSessionCard = ({ session, onOpenBuffet }) => {
               >
                 {session.deviceType}
               </span>
+              {session.pricingTier?.label && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30">
+                  {session.pricingTier.label}
+                </span>
+              )}
               <span className="text-xs font-mono dark:text-gray-400 text-gray-600">
                 <i className="fas fa-tower-cell"></i> {session.stationId}
               </span>
@@ -164,13 +183,57 @@ const ActiveSessionCard = ({ session, onOpenBuffet }) => {
           </div>
         </div>
 
-        <div className="mt-3 flex justify-between items-end">
+        <div className="mt-3 flex justify-between items-end gap-2 flex-wrap">
           <p className={`text-2xl font-mono font-bold tracking-wider timer-mono ${timerColor} ${display.pulsing ? 'pulse-ending' : ''}`}>
             {display.timer}
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 flex-wrap justify-end">
             {canActOnSession && (
               <>
+                {canStartSession && session.sessionType === 'PRE' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={onOpenExtend}
+                      className="w-10 h-10 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white transition flex items-center justify-center shadow-md"
+                      title={t('extend_time')}
+                      aria-label={t('extend_time')}
+                    >
+                      <i className="fas fa-clock" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => convertSessionToOpen(session.id)}
+                      className="w-10 h-10 rounded-lg bg-violet-500 hover:bg-violet-600 text-white transition flex items-center justify-center shadow-md"
+                      title={t('convert_to_open')}
+                      aria-label={t('convert_to_open')}
+                    >
+                      <i className="fas fa-infinity" />
+                    </button>
+                  </>
+                )}
+                {canStartSession && hasPricingTiers && (
+                  <button
+                    type="button"
+                    onClick={onOpenChangeTier}
+                    className="w-10 h-10 rounded-lg bg-amber-500 hover:bg-amber-600 text-white transition flex items-center justify-center shadow-md"
+                    title={t('change_pricing_tier')}
+                    aria-label={t('change_pricing_tier')}
+                  >
+                    <i className="fas fa-tags" />
+                  </button>
+                )}
+                {canStartSession && (
+                  <button
+                    type="button"
+                    onClick={onOpenTransfer}
+                    className="w-10 h-10 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white transition flex items-center justify-center shadow-md"
+                    title={t('transfer_station')}
+                    aria-label={t('transfer_station')}
+                  >
+                    <i className="fas fa-right-left" />
+                  </button>
+                )}
                 {canPauseOrResume && (
                   <button
                     onClick={() => togglePauseSession(session)}

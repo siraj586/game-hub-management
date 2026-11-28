@@ -1,4 +1,59 @@
+from decimal import Decimal, InvalidOperation
+import re
+from django.core.exceptions import ValidationError
 from django.db import models
+
+
+def _slugify_tier_id(raw_value, fallback_index):
+    slug = re.sub(r"[^a-z0-9_-]+", "_", str(raw_value or "").strip().lower()).strip("_")
+    return (slug or f"tier_{fallback_index}")[:40]
+
+
+def normalize_pricing_tiers(tiers):
+    """Validate and normalize a device's optional pricing tiers list."""
+    if tiers is None:
+        return []
+    if not isinstance(tiers, list):
+        raise ValidationError("pricing_tiers must be a list.")
+
+    normalized = []
+    seen_ids = set()
+    for idx, item in enumerate(tiers, start=1):
+        if not isinstance(item, dict):
+            raise ValidationError("Each pricing tier must be an object.")
+        label = str(item.get("label") or "").strip()
+        if not label:
+            raise ValidationError("Each pricing tier must have a label.")
+        if len(label) > 60:
+            raise ValidationError("Pricing tier label cannot exceed 60 characters.")
+
+        raw_price = item.get("price")
+        if raw_price in (None, ""):
+            raise ValidationError(f"Pricing tier '{label}' requires a price.")
+        try:
+            price = Decimal(str(raw_price))
+        except (InvalidOperation, ValueError, TypeError):
+            raise ValidationError(f"Pricing tier '{label}' must have a valid price.")
+        if price < 0:
+            raise ValidationError(f"Pricing tier '{label}' price cannot be negative.")
+
+        base_id = _slugify_tier_id(item.get("id") or label, idx)
+        tier_id = base_id
+        suffix = 2
+        while tier_id in seen_ids:
+            tier_id = f"{base_id[:34]}_{suffix}"
+            suffix += 1
+        seen_ids.add(tier_id)
+
+        normalized.append(
+            {
+                "id": tier_id,
+                "label": label,
+                "price": str(price.quantize(Decimal("0.01"))),
+            }
+        )
+    return normalized
+
 
 class ResourceType(models.Model):
     PRICING_HOURLY = "HOURLY"
@@ -23,6 +78,24 @@ class ResourceType(models.Model):
 
     class Meta:
         ordering = ["name"]
+
+    def get_pricing_tiers(self):
+        raw = (self.metadata or {}).get("pricing_tiers")
+        if not isinstance(raw, list):
+            return []
+        try:
+            return normalize_pricing_tiers(raw)
+        except ValidationError:
+            return []
+
+    def find_pricing_tier(self, tier_id):
+        target = str(tier_id or "").strip().lower()
+        if not target:
+            return None
+        for tier in self.get_pricing_tiers():
+            if tier["id"].lower() == target:
+                return tier
+        return None
 
     def __str__(self):
         return self.name

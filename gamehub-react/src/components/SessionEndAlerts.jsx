@@ -34,6 +34,31 @@ const SessionEndAlerts = () => {
     return () => clearInterval(timer);
   }, []);
 
+  // Re-arm alerts if a previously dismissed prepaid session is extended into the future.
+  useEffect(() => {
+    const currentNow = Date.now();
+    const activeFutureIds = new Set(
+      sessions
+        .filter(
+          (session) =>
+            session.sessionType === 'PRE' &&
+            !session.endTime &&
+            session.plannedEndTime &&
+            new Date(session.plannedEndTime).getTime() > currentNow,
+        )
+        .map((session) => session.id),
+    );
+    if (activeFutureIds.size === 0) return;
+
+    setDismissedIds((prev) => {
+      const shouldRearm = [...activeFutureIds].some((id) => prev.has(id));
+      if (!shouldRearm) return prev;
+      const next = new Set([...prev].filter((id) => !activeFutureIds.has(id)));
+      saveDismissedIds(next);
+      return next;
+    });
+  }, [sessions]);
+
   const expired = findExpiredSessions(sessions, dismissedIds, now);
   const expiredKey = expired.map((session) => session.id).join(',');
 

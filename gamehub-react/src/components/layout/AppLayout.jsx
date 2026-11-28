@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { hasPermission } from '../../utils/permissions';
+import ProfileModal from '../ProfileModal';
 
 const NAV_ITEMS = [
   { id: 'sessions', icon: 'fa-gamepad', labelKey: 'nav_sessions' },
@@ -27,6 +29,8 @@ const AppLayout = ({
     t,
   } = useApp();
 
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+
   const visibleNav = NAV_ITEMS.filter((item) => {
     if (item.admin && !canOpenAdminPanel) return false;
     if (item.perm && !hasPermission(permissions, item.perm)) return false;
@@ -51,12 +55,28 @@ const AppLayout = ({
 
           <div className="flex items-center gap-2 flex-wrap">
             {currentUser && (
-              <div className="hidden sm:flex items-center gap-2 px-2 py-1 rounded-lg dark:bg-gray-800 bg-gray-100">
+              <button
+                type="button"
+                onClick={() => setIsProfileModalOpen(true)}
+                className="hidden sm:flex items-center gap-2 px-2 py-1 rounded-lg dark:bg-gray-800 bg-gray-100 hover:ring-2 hover:ring-indigo-500/40 transition"
+                title={t('edit_profile')}
+              >
                 <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-rose-600 to-rose-400 flex items-center justify-center text-white text-xs font-bold">
                   {currentUser.username?.charAt(0).toUpperCase()}
                 </div>
                 <span className="text-xs font-bold dark:text-gray-300 text-gray-700">{currentUser.username}</span>
-              </div>
+                <i className="fas fa-pen text-[10px] text-gray-400" />
+              </button>
+            )}
+            {currentUser && (
+              <button
+                type="button"
+                onClick={() => setIsProfileModalOpen(true)}
+                className="sm:hidden w-9 h-9 rounded-full bg-gradient-to-tr from-rose-600 to-rose-400 flex items-center justify-center text-white text-xs font-bold"
+                title={t('edit_profile')}
+              >
+                {currentUser.username?.charAt(0).toUpperCase()}
+              </button>
             )}
             <button type="button" onClick={toggleLanguage} className="p-2 rounded-lg text-blue-500 dark:bg-gray-800 bg-gray-100 text-sm font-bold">
               {language === 'ar' ? 'EN' : 'ع'}
@@ -102,6 +122,8 @@ const AppLayout = ({
           })}
         </div>
       </nav>
+
+      <ProfileModal isOpen={isProfileModalOpen} onClose={() => setIsProfileModalOpen(false)} />
     </div>
   );
 };

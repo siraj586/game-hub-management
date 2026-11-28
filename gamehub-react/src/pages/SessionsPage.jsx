@@ -6,11 +6,19 @@ import ActiveSessionCard from '../components/ActiveSessionCard';
 import SessionHistory from '../components/SessionHistory';
 import SessionOrderModal from '../components/SessionOrderModal';
 import FinalizeModal from '../components/FinalizeModal';
+import {
+  ChangeTierModal,
+  ExtendSessionModal,
+  TransferStationModal,
+} from '../components/ActiveSessionModals';
 
 const SessionsPage = ({ onOpenSettings, resetSetup }) => {
   const { sessions, devices, permissions, t } = useApp();
   const [orderSession, setOrderSession] = useState(null);
   const [finalizeSessionId, setFinalizeSessionId] = useState(null);
+  const [extendSessionTarget, setExtendSessionTarget] = useState(null);
+  const [transferSessionTarget, setTransferSessionTarget] = useState(null);
+  const [changeTierTarget, setChangeTierTarget] = useState(null);
 
   const activeSessions = sessions.filter((s) => !s.endTime);
   const canStartSession = hasPermission(permissions, 'can_start_session');
@@ -85,6 +93,9 @@ const SessionsPage = ({ onOpenSettings, resetSetup }) => {
                   key={session.id}
                   session={session}
                   onOpenBuffet={canAddOrder ? () => setOrderSession(session) : undefined}
+                  onOpenExtend={() => setExtendSessionTarget(session)}
+                  onOpenTransfer={() => setTransferSessionTarget(session)}
+                  onOpenChangeTier={() => setChangeTierTarget(session)}
                 />
               ))}
             </div>
@@ -100,6 +111,24 @@ const SessionsPage = ({ onOpenSettings, resetSetup }) => {
       </div>
 
       <SessionOrderModal session={orderSession} onClose={() => setOrderSession(null)} />
+      {extendSessionTarget && (
+        <ExtendSessionModal
+          session={extendSessionTarget}
+          onClose={() => setExtendSessionTarget(null)}
+        />
+      )}
+      {transferSessionTarget && (
+        <TransferStationModal
+          session={transferSessionTarget}
+          onClose={() => setTransferSessionTarget(null)}
+        />
+      )}
+      {changeTierTarget && (
+        <ChangeTierModal
+          session={changeTierTarget}
+          onClose={() => setChangeTierTarget(null)}
+        />
+      )}
       {finalizeSessionId && (
         <FinalizeModal sessionId={finalizeSessionId} onClose={() => setFinalizeSessionId(null)} />
       )}

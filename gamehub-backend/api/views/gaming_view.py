@@ -1,5 +1,7 @@
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -7,8 +9,21 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from api.currency import frozen_rate_for_currency, round_money
-from api.models import AuditLog, InventoryItem, ResourceUnit, Session, SessionOrder
+from api.currency import (
+    BASE_CURRENCY,
+    convert_money,
+    frozen_rate_for_currency,
+    get_currency_settings,
+    round_money,
+)
+from api.models import (
+    AuditLog,
+    InventoryItem,
+    ResourceType,
+    ResourceUnit,
+    Session,
+    SessionOrder,
+)
 from api.pagination import StandardResultsSetPagination
 from api.serializers import SessionSerializer
 from api.serializers.gaming_serializer import SessionCreateSerializer
@@ -37,6 +52,10 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
         "resume": [CanResumeSession],
         "toggle_pause": [CanPauseOrResumeSession],
         "end": [CanEndSession],
+        "extend": [CanStartSession],
+        "convert_to_open": [CanStartSession],
+        "transfer_station": [CanStartSession],
+        "change_tier": [CanStartSession],
         "add_order": [CanAddSessionOrder],
         "remove_order": [CanRemoveSessionOrder],
         "list": [CanManageSessions],
@@ -304,6 +323,459 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
         if session.is_paused:
             return self._resume_session(session)
         return self._pause_session(session)
+
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def extend(self, request, pk=None):
+        session = self.get_object()
+        if session.end_time:
+            return Response(
+                {"error": "Cannot extend an ended session."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if session.session_type != Session.SESSION_PREPAID:
+            return Response(
+                {"error": "Only prepaid sessions can be extended."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if session.pricing_strategy != ResourceType.PRICING_HOURLY:
+            return Response(
+                {"error": "Only hourly prepaid sessions can be extended."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        hourly_rate = session.effective_hourly_rate
+        if hourly_rate <= 0:
+            return Response(
+                {"error": "Hourly rate must be greater than zero to extend."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        duration_raw = request.data.get("durationHours")
+        amount_raw = request.data.get("prepaidAmount")
+        if duration_raw in (None, "") and amount_raw in (None, ""):
+            return Response(
+                {"error": "Provide durationHours or prepaidAmount to extend the session."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        prior_rental_usd = session.get_rental_cost()
+
+        if amount_raw not in (None, ""):
+            prepaid_amount, error = self._parse_money(amount_raw, "prepaidAmount")
+            if error:
+                return error
+            if prepaid_amount <= 0:
+                return Response(
+                    {"error": "Prepaid amount must be greater than 0."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            payment_currency = str(request.data.get("paymentCurrency") or "").strip().upper()
+            if not payment_currency:
+                return Response(
+                    {"error": "Payment currency is required when extending by amount."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            try:
+                converted_usd = convert_money(
+                    prepaid_amount,
+                    payment_currency,
+                    BASE_CURRENCY,
+                    settings=get_currency_settings(),
+                )
+            except DjangoValidationError as exc:
+                return Response({"error": exc.message}, status=status.HTTP_400_BAD_REQUEST)
+
+            added_usd = round_money(converted_usd)
+            if duration_raw not in (None, ""):
+                added_hours, error = self._parse_money(duration_raw, "durationHours")
+                if error:
+                    return error
+                if added_hours <= 0:
+                    return Response(
+                        {"error": "Duration hours must be greater than 0."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+            else:
+                added_hours = round_money(added_usd / hourly_rate)
+
+            session.prepaid_amount_usd = round_money(prior_rental_usd + added_usd)
+            if (
+                session.original_payment_currency == payment_currency
+                and session.original_payment_amount is not None
+            ):
+                session.original_payment_amount = round_money(
+                    Decimal(str(session.original_payment_amount)) + prepaid_amount
+                )
+            elif session.original_payment_amount is None:
+                session.original_payment_currency = payment_currency
+                session.original_payment_amount = round_money(prepaid_amount)
+        else:
+            added_hours, error = self._parse_money(duration_raw, "durationHours")
+            if error:
+                return error
+            if added_hours <= 0:
+                return Response(
+                    {"error": "Duration hours must be greater than 0."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            added_usd = round_money(added_hours * hourly_rate)
+            if session.prepaid_amount_usd is not None:
+                session.prepaid_amount_usd = round_money(prior_rental_usd + added_usd)
+                if (
+                    session.original_payment_currency == BASE_CURRENCY
+                    and session.original_payment_amount is not None
+                ):
+                    session.original_payment_amount = session.prepaid_amount_usd
+
+        old_duration = Decimal(str(session.duration_hours or 0))
+        session.duration_hours = round_money(old_duration + added_hours)
+
+        now_ts = timezone.now()
+        delta = timedelta(hours=float(added_hours))
+        if session.planned_end_time:
+            candidate = session.planned_end_time + delta
+            session.planned_end_time = candidate if candidate > now_ts else (now_ts + delta)
+        else:
+            session.planned_end_time = now_ts + delta
+
+        session.save(
+            update_fields=[
+                "duration_hours",
+                "planned_end_time",
+                "prepaid_amount_usd",
+                "original_payment_currency",
+                "original_payment_amount",
+            ]
+        )
+        self._audit(
+            AuditLog.ACTION_UPDATE,
+            str(session),
+            f"Extended session by {added_hours}h.",
+            {
+                "session_id": session.id,
+                "added_hours": str(added_hours),
+                "added_usd": str(added_usd),
+                "new_duration_hours": str(session.duration_hours),
+                "new_planned_end_time": session.planned_end_time.isoformat(),
+            },
+        )
+        return Response(self.get_serializer(session).data)
+
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def convert_to_open(self, request, pk=None):
+        session = self.get_object()
+        if session.end_time:
+            return Response(
+                {"error": "Cannot convert an ended session."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if session.session_type != Session.SESSION_PREPAID:
+            return Response(
+                {"error": "Session is already open-time (postpaid)."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        old_duration = session.duration_hours
+        old_prepaid_usd = session.prepaid_amount_usd
+        old_planned_end = (
+            session.planned_end_time.isoformat() if session.planned_end_time else None
+        )
+
+        session.session_type = Session.SESSION_POSTPAID
+        session.planned_end_time = None
+        session.duration_hours = None
+        session.prepaid_amount_usd = None
+        session.metadata = {
+            **(session.metadata or {}),
+            "converted_from_prepaid": {
+                "at": timezone.now().isoformat(),
+                "by": request.user.username,
+                "previous_duration_hours": (
+                    str(old_duration) if old_duration is not None else None
+                ),
+                "previous_prepaid_amount_usd": (
+                    str(old_prepaid_usd) if old_prepaid_usd is not None else None
+                ),
+            },
+        }
+        session.save(
+            update_fields=[
+                "session_type",
+                "planned_end_time",
+                "duration_hours",
+                "prepaid_amount_usd",
+                "metadata",
+            ]
+        )
+        self._audit(
+            AuditLog.ACTION_UPDATE,
+            str(session),
+            "Converted prepaid session to open-time (postpaid).",
+            {
+                "session_id": session.id,
+                "old_duration_hours": (
+                    str(old_duration) if old_duration is not None else None
+                ),
+                "old_prepaid_amount_usd": (
+                    str(old_prepaid_usd) if old_prepaid_usd is not None else None
+                ),
+                "old_planned_end_time": old_planned_end,
+            },
+        )
+        return Response(self.get_serializer(session).data)
+
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def transfer_station(self, request, pk=None):
+        session = self.get_object()
+        if session.end_time:
+            return Response(
+                {"error": "Cannot transfer an ended session."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        resource_unit_id = request.data.get("resourceUnitId")
+        station_id = request.data.get("stationId")
+        if not resource_unit_id and not station_id:
+            return Response(
+                {"error": "Target station is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        lookup = {"is_active": True}
+        if resource_unit_id:
+            lookup["id"] = resource_unit_id
+        else:
+            lookup["code"] = station_id
+
+        target_unit = (
+            ResourceUnit.objects.select_related("resource_type")
+            .filter(**lookup)
+            .first()
+        )
+        if not target_unit:
+            return Response(
+                {"error": "Target station not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        if target_unit.id == session.resource_unit_id:
+            return Response(
+                {"error": "Session is already on this station."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if target_unit.status != ResourceUnit.STATUS_ACTIVE:
+            return Response(
+                {"error": f"Station {target_unit.code} is stopped."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if (
+            Session.objects.filter(resource_unit=target_unit, end_time__isnull=True)
+            .exclude(id=session.id)
+            .exists()
+        ):
+            return Response(
+                {"error": f"Station {target_unit.code} is already occupied."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        reason = str(request.data.get("reason") or "").strip()
+        pricing_tier_id = str(request.data.get("pricingTierId") or "").strip()
+        selected_tier = None
+        if pricing_tier_id:
+            selected_tier = target_unit.resource_type.find_pricing_tier(pricing_tier_id)
+            if not selected_tier:
+                return Response(
+                    {"error": "Invalid pricing tier for the target station."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        old_station_code = session.resource_unit.code
+        old_rate = session.effective_hourly_rate
+        new_rate = (
+            Decimal(str(selected_tier["price"]))
+            if selected_tier
+            else Decimal(str(target_unit.resource_type.base_price))
+        )
+
+        session.resource_unit = target_unit
+        if selected_tier:
+            if target_unit.resource_type.pricing_strategy == ResourceType.PRICING_HOURLY:
+                session.custom_price_per_hour = new_rate
+                session.fixed_price = None
+            else:
+                session.fixed_price = new_rate
+                session.custom_price_per_hour = None
+        else:
+            session.custom_price_per_hour = None
+            session.fixed_price = None
+
+        if (
+            session.session_type == Session.SESSION_PREPAID
+            and session.duration_hours
+            and old_rate != new_rate
+            and target_unit.resource_type.pricing_strategy == ResourceType.PRICING_HOURLY
+        ):
+            session.prepaid_amount_usd = round_money(
+                Decimal(str(session.duration_hours)) * new_rate
+            )
+
+        meta = dict(session.metadata or {})
+        if selected_tier:
+            meta["pricing_tier"] = {
+                "id": selected_tier["id"],
+                "label": selected_tier["label"],
+                "price": str(new_rate),
+            }
+        else:
+            meta.pop("pricing_tier", None)
+
+        transfers = list(meta.get("transfers", []))
+        transfers.append(
+            {
+                "from_station": old_station_code,
+                "to_station": target_unit.code,
+                "from_rate": str(old_rate),
+                "to_rate": str(new_rate),
+                "to_tier": selected_tier["label"] if selected_tier else None,
+                "reason": reason,
+                "by": request.user.username,
+                "at": timezone.now().isoformat(),
+            }
+        )
+        meta["transfers"] = transfers
+        session.metadata = meta
+        session.save(
+            update_fields=[
+                "resource_unit",
+                "custom_price_per_hour",
+                "fixed_price",
+                "prepaid_amount_usd",
+                "metadata",
+            ]
+        )
+
+        description = f"Transferred session from {old_station_code} to {target_unit.code}."
+        if selected_tier:
+            description = f"{description} Tier: {selected_tier['label']}."
+        if reason:
+            description = f"{description} Reason: {reason}"
+
+        self._audit(
+            AuditLog.ACTION_UPDATE,
+            str(session),
+            description,
+            {
+                "session_id": session.id,
+                "from_station": old_station_code,
+                "to_station": target_unit.code,
+                "old_rate": str(old_rate),
+                "new_rate": str(new_rate),
+                "pricing_tier": meta.get("pricing_tier"),
+                "reason": reason,
+            },
+        )
+        return Response(self.get_serializer(session).data)
+
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def change_tier(self, request, pk=None):
+        session = self.get_object()
+        if session.end_time:
+            return Response(
+                {"error": "Cannot change pricing tier on an ended session."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        pricing_tier_id = str(request.data.get("pricingTierId") or "").strip()
+        old_tier = (session.metadata or {}).get("pricing_tier")
+        old_price = (
+            session.effective_hourly_rate
+            if session.pricing_strategy == ResourceType.PRICING_HOURLY
+            else session.get_rental_cost()
+        )
+
+        if pricing_tier_id:
+            tier = session.resource_unit.resource_type.find_pricing_tier(pricing_tier_id)
+            if not tier:
+                return Response(
+                    {"error": "Invalid pricing tier for this device."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            new_price = Decimal(str(tier["price"]))
+            if session.pricing_strategy == ResourceType.PRICING_HOURLY:
+                session.custom_price_per_hour = new_price
+                session.fixed_price = None
+            else:
+                session.fixed_price = new_price
+                session.custom_price_per_hour = None
+            new_tier_meta = {
+                "id": tier["id"],
+                "label": tier["label"],
+                "price": str(new_price),
+            }
+        else:
+            new_price = Decimal(str(session.resource_unit.resource_type.base_price))
+            session.custom_price_per_hour = None
+            session.fixed_price = None
+            new_tier_meta = None
+
+        if (
+            session.session_type == Session.SESSION_PREPAID
+            and session.duration_hours
+            and session.pricing_strategy == ResourceType.PRICING_HOURLY
+        ):
+            session.prepaid_amount_usd = round_money(
+                Decimal(str(session.duration_hours)) * new_price
+            )
+
+        meta = dict(session.metadata or {})
+        if new_tier_meta:
+            meta["pricing_tier"] = new_tier_meta
+        else:
+            meta.pop("pricing_tier", None)
+
+        tier_changes = list(meta.get("tier_changes", []))
+        tier_changes.append(
+            {
+                "from_tier": old_tier["label"] if old_tier else None,
+                "to_tier": new_tier_meta["label"] if new_tier_meta else None,
+                "from_price": str(old_price),
+                "to_price": str(new_price),
+                "by": request.user.username,
+                "at": timezone.now().isoformat(),
+            }
+        )
+        meta["tier_changes"] = tier_changes
+        session.metadata = meta
+        session.save(
+            update_fields=[
+                "custom_price_per_hour",
+                "fixed_price",
+                "prepaid_amount_usd",
+                "metadata",
+            ]
+        )
+
+        description = (
+            f"Changed session pricing tier to {new_tier_meta['label']} (${new_price})."
+            if new_tier_meta
+            else f"Reset session pricing tier to standard (${new_price})."
+        )
+        self._audit(
+            AuditLog.ACTION_UPDATE,
+            str(session),
+            description,
+            {
+                "session_id": session.id,
+                "old_tier": old_tier,
+                "new_tier": new_tier_meta,
+                "old_price": str(old_price),
+                "new_price": str(new_price),
+            },
+        )
+        return Response(self.get_serializer(session).data)
 
     @action(detail=True, methods=["post"])
     @transaction.atomic

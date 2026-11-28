@@ -1,6 +1,6 @@
 from rest_framework import status
 from .base import BaseAPITestCase
-from api.models import ResourceType, ResourceUnit
+from api.models import AuditLog, ResourceType, ResourceUnit
 
 
 class ResourceViewSetTests(BaseAPITestCase):
@@ -63,3 +63,33 @@ class ResourceViewSetTests(BaseAPITestCase):
         self.assertEqual(activate_response.status_code, status.HTTP_200_OK)
         self.assertEqual(self.ru1.status, ResourceUnit.STATUS_ACTIVE)
         self.assertFalse(activate_response.data["is_stopped"])
+
+    def test_owner_can_configure_and_validate_pricing_tiers(self):
+        self.authenticate('owner')
+        response = self.client.patch(
+            f'{self.rt_url}{self.rt1.id}/',
+            {
+                "pricing_tiers": [
+                    {"id": "multi", "label": "Multi (4P)", "price": "15.5"},
+                    {"label": "VIP Room", "price": "22"},
+                ]
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data["pricing_tiers"]), 2)
+        self.assertEqual(response.data["pricing_tiers"][0]["price"], "15.50")
+        self.assertEqual(response.data["pricing_tiers"][1]["id"], "vip_room")
+        self.assertTrue(
+            AuditLog.objects.filter(
+                resource_type="Device Pricing",
+                description="Updated pricing tiers.",
+            ).exists()
+        )
+
+        invalid_resp = self.client.patch(
+            f'{self.rt_url}{self.rt1.id}/',
+            {"pricing_tiers": [{"label": "Bad", "price": "-5"}]},
+            format="json",
+        )
+        self.assertEqual(invalid_resp.status_code, status.HTTP_400_BAD_REQUEST)
