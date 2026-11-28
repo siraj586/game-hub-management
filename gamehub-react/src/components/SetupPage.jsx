@@ -527,8 +527,8 @@ const SetupPage = () => {
 
       <footer className="py-6 text-center opacity-60">
         <p className="text-sm dark:text-gray-400 text-gray-500">
-          &copy; {new Date().getFullYear()} GameHub Pro &nbsp;|&nbsp;
-          <span className="text-indigo-500 font-semibold">Designed by Siraj Masoud</span>
+          &copy; {new Date().getFullYear()} GameHub Management &nbsp;|&nbsp;
+          <span className="text-indigo-500 font-semibold">Designed by Siraj Masoud &amp; Saer Hamze</span>
         </p>
       </footer>
     </div>

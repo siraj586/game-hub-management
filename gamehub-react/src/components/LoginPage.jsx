@@ -3,7 +3,7 @@ import { useApp } from '../context/AppContext';
 
 const copy = {
   ar: {
-    brand: 'GameHub Pro',
+    brand: 'GameHub Management',
     tagline: 'نظام إدارة مركز الألعاب',
     login: 'تسجيل الدخول',
     setup: 'إعداد المحل',
@@ -30,7 +30,7 @@ const copy = {
     lang: 'English',
   },
   en: {
-    brand: 'GameHub Pro',
+    brand: 'GameHub Management',
     tagline: 'Gaming center management system',
     login: 'Sign in',
     setup: 'Shop setup',
@@ -378,9 +378,9 @@ const LoginPage = () => {
 
       <footer className="py-6 text-center opacity-70">
         <p className="text-sm dark:text-gray-400 text-gray-500 font-medium">
-          &copy; {new Date().getFullYear()} GameHub Pro
+          &copy; {new Date().getFullYear()} GameHub Management
           <span className="mx-2 opacity-30">|</span>
-          <span className="text-indigo-500 text-xs font-bold">Siraj Masoud</span>
+          <span className="text-indigo-500 text-xs font-bold">Siraj Masoud &amp; Saer Hamze</span>
         </p>
       </footer>
     </div>

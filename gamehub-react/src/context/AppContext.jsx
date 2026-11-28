@@ -954,7 +954,7 @@ export const AppProvider = ({ children }) => {
     const s = localStorage.getItem('darkMode');
     return s !== null ? JSON.parse(s) : true;
   });
-  const [systemName, setSystemName] = useState(() => localStorage.getItem('gamehub_system_name') || 'GameHub Pro');
+  const [systemName, setSystemName] = useState(() => localStorage.getItem('gamehub_system_name') || 'GameHub Management');
   const [language, setLanguage] = useState(() => localStorage.getItem('gamehub_language') || 'en');
 
   const [isAuthenticated, setIsAuthenticated] = useState(false);

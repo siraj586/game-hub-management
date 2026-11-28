@@ -21,7 +21,7 @@ def _set_shop_name(name):
         key="shop_name",
         defaults={
             "enabled": True,
-            "config": {"name": (name or "").strip() or "GameHub Pro"},
+            "config": {"name": (name or "").strip() or "GameHub Management"},
         },
     )
 
@@ -77,7 +77,7 @@ def bootstrap_register(request):
         password=password,
         role=User.ROLE_OWNER,
     )
-    _set_shop_name(shop_name or "GameHub Pro")
+    _set_shop_name(shop_name or "GameHub Management")
 
     token, _ = Token.objects.get_or_create(user=user)
     return Response(
