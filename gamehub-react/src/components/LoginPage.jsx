@@ -3,7 +3,7 @@ import { useApp } from '../context/AppContext';
 
 const copy = {
   ar: {
-    brand: 'GameHub Pro',
+    brand: 'GameHub Management',
     tagline: 'نظام إدارة مركز الألعاب',
     login: 'تسجيل الدخول',
     setup: 'إعداد المحل',
@@ -30,7 +30,7 @@ const copy = {
     lang: 'English',
   },
   en: {
-    brand: 'GameHub Pro',
+    brand: 'GameHub Management',
     tagline: 'Gaming center management system',
     login: 'Sign in',
     setup: 'Shop setup',
@@ -169,9 +169,7 @@ const LoginPage = () => {
         <div className="w-full max-w-lg">
           {/* Brand */}
           <div className="text-center mb-8">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-tr from-rose-600 to-indigo-600 shadow-lg shadow-rose-500/30 mb-4">
-              <i className="fas fa-gamepad text-3xl text-white" />
-            </div>
+            <img src="/favicon.svg" alt="" className="inline-block w-16 h-16 shadow-lg shadow-black/20 rounded-2xl mb-4" />
             <h1 className="text-3xl font-black dark:text-white text-gray-900 tracking-tight">
               {t.brand}
             </h1>
@@ -184,11 +182,10 @@ const LoginPage = () => {
               <button
                 type="button"
                 onClick={() => { setMode('login'); setError(''); }}
-                className={`flex-1 py-4 text-sm font-bold transition ${
-                  effectiveMode === 'login'
-                    ? 'text-indigo-500 border-b-4 border-indigo-500 bg-indigo-500/5'
-                    : 'dark:text-gray-500 text-gray-400 hover:dark:text-gray-300'
-                }`}
+                className={`flex-1 py-4 text-sm font-bold transition ${effectiveMode === 'login'
+                  ? 'text-indigo-500 border-b-4 border-indigo-500 bg-indigo-500/5'
+                  : 'dark:text-gray-500 text-gray-400 hover:dark:text-gray-300'
+                  }`}
               >
                 <i className="fas fa-sign-in-alt mr-2" />
                 {t.login}
@@ -197,11 +194,10 @@ const LoginPage = () => {
                 <button
                   type="button"
                   onClick={() => { setMode('setup'); setError(''); }}
-                  className={`flex-1 py-4 text-sm font-bold transition ${
-                    effectiveMode === 'setup'
-                      ? 'text-rose-500 border-b-4 border-rose-500 bg-rose-500/5'
-                      : 'dark:text-gray-500 text-gray-400 hover:dark:text-gray-300'
-                  }`}
+                  className={`flex-1 py-4 text-sm font-bold transition ${effectiveMode === 'setup'
+                    ? 'text-rose-500 border-b-4 border-rose-500 bg-rose-500/5'
+                    : 'dark:text-gray-500 text-gray-400 hover:dark:text-gray-300'
+                    }`}
                 >
                   <i className="fas fa-store mr-2" />
                   {t.setup}
@@ -382,9 +378,9 @@ const LoginPage = () => {
 
       <footer className="py-6 text-center opacity-70">
         <p className="text-sm dark:text-gray-400 text-gray-500 font-medium">
-          &copy; {new Date().getFullYear()} GameHub Pro
+          &copy; {new Date().getFullYear()} GameHub Management
           <span className="mx-2 opacity-30">|</span>
-          <span className="text-indigo-500 text-xs font-bold">Siraj Masoud</span>
+          <span className="text-indigo-500 text-xs font-bold">Siraj Masoud &amp; Saer Hamze</span>
         </p>
       </footer>
     </div>

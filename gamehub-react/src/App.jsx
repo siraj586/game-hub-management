@@ -75,7 +75,7 @@ function MainApp() {
       {renderPage()}
 
       <footer className="py-6 text-center opacity-60 text-xs dark:text-gray-500 text-gray-400">
-        &copy; {new Date().getFullYear()} GameHub Pro
+        &copy; {new Date().getFullYear()} GameHub Management
         {devices.length > 0 && (
           <span className="mx-2 text-rose-500/80 font-mono">AUTO-END</span>
         )}

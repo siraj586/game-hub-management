@@ -485,7 +485,7 @@ const SetupPage = () => {
           {/* Logo */}
           <div className="text-center mb-8">
             <div className="flex items-center justify-center gap-2 mb-1">
-              <i className="fas fa-gamepad text-3xl text-rose-500"></i>
+              <img src="/favicon.svg" alt="" className="w-10 h-10" />
               <h1 className="text-3xl font-extrabold dark:text-white text-gray-800">
                 <span className="text-rose-500">{t('initial_setup')}</span>
               </h1>
@@ -545,8 +545,8 @@ const SetupPage = () => {
 
       <footer className="py-6 text-center opacity-60">
         <p className="text-sm dark:text-gray-400 text-gray-500">
-          &copy; {new Date().getFullYear()} GameHub Pro &nbsp;|&nbsp;
-          <span className="text-indigo-500 font-semibold">Designed by Siraj Masoud</span>
+          &copy; {new Date().getFullYear()} GameHub Management &nbsp;|&nbsp;
+          <span className="text-indigo-500 font-semibold">Designed by Siraj Masoud &amp; Saer Hamze</span>
         </p>
       </footer>
     </div>
