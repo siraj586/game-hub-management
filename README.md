@@ -1,5 +1,7 @@
 # GameHub Management
 
+**English** | [العربية](#arabic)
+
 A management system for gaming centers (PlayStation / PC halls). It handles timed game sessions, café and POS sales, inventory, staff permissions, daily reports, and profit analytics in one app.
 
 It's built for a single game center and works offline on a local shop PC.
@@ -76,3 +78,99 @@ npm test
 
 - Backend settings live in `gamehub-backend/.env` (see `.env.example`). Set `DEBUG=False` and a `SECRET_KEY` before running on the shop PC.
 - To point the frontend at a different backend, create `gamehub-react/.env.local` and set `VITE_API_URL`.
+
+---
+
+<a id="arabic"></a>
+
+<div dir="rtl">
+
+# نظام إدارة GameHub
+
+نظام لإدارة صالات الألعاب (بلايستيشن / كمبيوتر). يدير جلسات اللعب بالوقت، ومبيعات الكافيه ونقطة البيع، والمخزون، وصلاحيات الموظفين، والتقارير اليومية، وتحليل الأرباح في تطبيق واحد.
+
+النظام مصمم لصالة ألعاب واحدة، ويعمل بدون إنترنت على جهاز المحل.
+
+## المميزات
+
+- **الجلسات**: بدء الجلسة وإيقافها مؤقتًا واستئنافها وإنهاؤها وتصحيحها لكل جهاز، والخادم هو الذي يحسب الفاتورة.
+- **نقطة البيع والكافيه**: بيع المنتجات بشكل مستقل أو إضافة الطلبات إلى جلسة جارية.
+- **المخزون**: الكميات، وسعر التكلفة وسعر البيع، وحد أدنى للمخزون. تتحدث الكميات تلقائيًا عند البيع والإلغاء.
+- **التقارير والتحليلات**: تقارير يومية مع تصدير إلى Excel، وفلاتر لليوم وأمس وهذا الأسبوع وهذا الشهر أو فترة مخصصة. تُخصم المصاريف الشهرية من صافي الربح.
+- **يوم الحصاد**: إغلاق يوم العمل مع جرد النقدية. يمكن ضبط ساعة بداية يوم العمل، فتُحسب جلسات آخر الليل على نفس اليوم.
+- **العملات**: الدولار هو العملة الأساسية، مع تحويل اختياري إلى الليرة السورية أو اللبنانية.
+- **المستخدمون والصلاحيات**: دور للمالك ودور للموظف، وواجهة تراعي الصلاحيات، وسجل تدقيق للعمليات الحساسة.
+- **النسخ الاحتياطي**: نسخ احتياطي يومي تلقائي لقاعدة البيانات، مع إمكانية النسخ والتنزيل والاستعادة يدويًا.
+
+## التقنيات المستخدمة
+
+| الجزء | التقنيات |
+| --- | --- |
+| الخادم (Backend) | Python، Django 5.2، Django REST Framework، SQLite، DRF Spectacular |
+| الواجهة (Frontend) | React 19، Vite، Tailwind CSS، Axios |
+
+## هيكل المشروع
+
+- `gamehub-backend/`: واجهة Django REST البرمجية (منطق العمل، الفواتير، التقارير)
+- `gamehub-react/`: واجهة React (لوحة التحكم، نقطة البيع، الإعدادات)
+
+لكل مجلد ملف README خاص به فيه التفاصيل الكاملة (بالإنجليزية):
+- [README الخادم](gamehub-backend/README.md)
+- [README الواجهة](gamehub-react/README.md)
+
+## التشغيل السريع
+
+### 1. الخادم
+
+</div>
+
+```powershell
+cd gamehub-backend
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env
+python manage.py migrate
+python manage.py runserver
+```
+
+<div dir="rtl">
+
+تعمل الواجهة البرمجية على `http://127.0.0.1:8000/api`، وتوثيقها (Swagger) على `http://127.0.0.1:8000/api/schema/swagger-ui/`.
+
+### 2. الواجهة
+
+</div>
+
+```powershell
+cd gamehub-react
+npm install
+npm run dev
+```
+
+<div dir="rtl">
+
+افتح `http://localhost:5173`. عند التشغيل لأول مرة سيُطلب منك إنشاء حساب المالك.
+
+## تشغيل الاختبارات
+
+</div>
+
+```powershell
+cd gamehub-backend
+python manage.py test
+```
+
+```powershell
+cd gamehub-react
+npm test
+```
+
+<div dir="rtl">
+
+## الإعدادات
+
+- إعدادات الخادم موجودة في `gamehub-backend/.env` (راجع `.env.example`). اضبط `DEBUG=False` وأضف `SECRET_KEY` قبل التشغيل على جهاز المحل.
+- لربط الواجهة بخادم آخر، أنشئ الملف `gamehub-react/.env.local` واضبط فيه `VITE_API_URL`.
+
+</div>
