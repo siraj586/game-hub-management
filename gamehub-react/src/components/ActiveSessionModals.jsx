@@ -9,7 +9,13 @@ import {
 } from '../utils/currency';
 import { formatDuration } from '../utils/helpers';
 
-const QUICK_HOURS = [0.5, 1, 1.5, 2, 3];
+const QUICK_HOURS = [
+  { value: 0.5, labelKey: 'extend_half_hour' },
+  { value: 1, labelKey: 'extend_one_hour' },
+  { value: 1.5, labelKey: 'extend_one_half_hour' },
+  { value: 2, labelKey: 'extend_two_hours' },
+  { value: 3, labelKey: 'extend_three_hours' },
+];
 
 const inputClass =
   'w-full px-3 py-2.5 rounded-xl border text-sm dark:bg-gray-800 bg-white dark:border-gray-700 border-gray-200 dark:text-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition';
@@ -132,7 +138,7 @@ export const ExtendSessionModal = ({ session, onClose }) => {
                   {t('quick_extend')}
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {QUICK_HOURS.map((hrs) => {
+                  {QUICK_HOURS.map(({ value: hrs, labelKey }) => {
                     const active = Number(durationHours) === hrs;
                     return (
                       <button
@@ -145,7 +151,7 @@ export const ExtendSessionModal = ({ session, onClose }) => {
                             : 'dark:bg-gray-800 bg-gray-50 dark:border-gray-700 border-gray-200 dark:text-gray-300 text-gray-700 hover:border-indigo-400'
                         }`}
                       >
-                        +{hrs} {t('hrs')}
+                        + {t(labelKey)}
                       </button>
                     );
                   })}

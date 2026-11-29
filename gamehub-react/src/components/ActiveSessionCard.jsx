@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { getActiveDurationMs, formatRemaining, getDeviceColorTone, getDeviceTintStyle } from '../utils/helpers';
+import {
+  formatDuration,
+  formatRemaining,
+  getActiveDurationMs,
+  getDeviceColorTone,
+  getDeviceTintStyle,
+} from '../utils/helpers';
 import { hasAnyPermission, hasPermission } from '../utils/permissions';
 
 const ActiveSessionCard = ({ session, onOpenBuffet, onOpenExtend, onOpenTransfer, onOpenChangeTier }) => {
@@ -95,8 +101,13 @@ const ActiveSessionCard = ({ session, onOpenBuffet, onOpenExtend, onOpenTransfer
     ? 'text-green-400'
     : 'text-green-600';
   const deviceColorKey = session.deviceType;
-  const deviceTint = getDeviceTintStyle(deviceColorKey, darkMode, { includeBorder: false });
-  const deviceTone = getDeviceColorTone(deviceColorKey, darkMode);
+  const customDeviceColor = session.deviceColor || deviceConfig?.color || '';
+  const deviceTint = getDeviceTintStyle(deviceColorKey, darkMode, {
+    includeBorder: false,
+    color: customDeviceColor,
+  });
+  const deviceTone = getDeviceColorTone(deviceColorKey, darkMode, customDeviceColor);
+  const billingSegments = session.billingSegments || [];
 
 
   const handleEnd = async () => {
@@ -130,8 +141,24 @@ const ActiveSessionCard = ({ session, onOpenBuffet, onOpenExtend, onOpenTransfer
               </button>
             )}
           <div className="min-w-0">
+            {/* Prominent Station & Device Header for instant at-a-glance readability */}
             <div className="flex items-center gap-2 flex-wrap">
-              <p className="font-bold text-lg dark:text-white text-gray-800">{session.name}</p>
+              <span
+                className="text-base sm:text-lg font-black px-2.5 py-0.5 rounded-xl tracking-wide shadow-sm"
+                style={{ backgroundColor: deviceTone.backgroundColor, color: deviceTone.textColor, border: `1px solid ${deviceTone.borderColor}` }}
+              >
+                <i className="fas fa-desktop me-1.5 text-sm opacity-80" />
+                {deviceConfig?.name || session.deviceType}
+                <span className="ms-1.5 font-mono opacity-90">({session.stationId})</span>
+              </span>
+              {session.pricingTier?.label && (
+                <span className="text-xs font-extrabold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30">
+                  {session.pricingTier.label}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+              <p className="font-bold text-sm dark:text-gray-200 text-gray-700 truncate">{session.name}</p>
               {session.isPaused && (
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-yellow-400/20 text-yellow-600 dark:text-yellow-400 animate-pulse">{t('paused')}</span>
               )}
@@ -139,22 +166,32 @@ const ActiveSessionCard = ({ session, onOpenBuffet, onOpenExtend, onOpenTransfer
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-500/20 text-blue-600 dark:text-blue-400">{t('open_time')}</span>
               )}
             </div>
-            <div className="flex gap-2 mt-1 flex-wrap">
-              <span
-                className="text-xs px-2 py-0.5 rounded-full font-semibold"
-                style={{ backgroundColor: deviceTone.backgroundColor, color: deviceTone.textColor }}
-              >
-                {session.deviceType}
-              </span>
-              {session.pricingTier?.label && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30">
-                  {session.pricingTier.label}
-                </span>
-              )}
-              <span className="text-xs font-mono dark:text-gray-400 text-gray-600">
-                <i className="fas fa-tower-cell"></i> {session.stationId}
-              </span>
-            </div>
+            {billingSegments.length > 1 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {billingSegments.map((seg, idx) => (
+                  <span
+                    key={`${seg.station}-${idx}`}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
+                      seg.isCurrent
+                        ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-600 dark:text-cyan-300'
+                        : 'bg-gray-500/10 border-gray-500/20 dark:text-gray-300 text-gray-600'
+                    }`}
+                  >
+                    <i className={`fas ${seg.isCurrent ? 'fa-play' : seg.changeType === 'tier_change' ? 'fa-tags' : 'fa-right-left'} text-[9px] opacity-70`} />
+                    <span>
+                      {seg.station}
+                      {' · '}
+                      {seg.pricingTier || t('standard_rate')}
+                    </span>
+                    {!seg.isCurrent && (
+                      <span className="opacity-75">
+                        ({formatDuration(seg.durationMinutes)} · ${Number(seg.cost || 0).toFixed(2)})
+                      </span>
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
             {session.orders && session.orders.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {session.orders.map(order => (
@@ -165,7 +202,7 @@ const ActiveSessionCard = ({ session, onOpenBuffet, onOpenExtend, onOpenTransfer
                     {canRemoveOrder && (
                       <button 
                         onClick={() => handleRemoveOrder(order.id, order.item_name)}
-                        className="ml-1 text-red-500 hover:text-red-700 transition-colors"
+                        className="ms-1 text-red-500 hover:text-red-700 transition-colors"
                         title={t('dialog_remove')}
                       >
                         <i className="fas fa-times"></i>

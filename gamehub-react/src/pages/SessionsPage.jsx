@@ -38,7 +38,7 @@ const SessionsPage = ({ onOpenSettings, resetSetup }) => {
             onClick={onOpenSettings}
             className="w-full py-4 rounded-xl bg-indigo-600 text-white font-bold mb-3"
           >
-            <i className="fas fa-magic mr-2" />
+            <i className="fas fa-magic me-2" />
             {t('quick_config')}
           </button>
           <button
@@ -68,7 +68,7 @@ const SessionsPage = ({ onOpenSettings, resetSetup }) => {
           )}
           {canAddOrder && activeSessions.length > 0 && (
             <p className="mt-4 text-xs text-center dark:text-gray-500 text-gray-400 px-2">
-              <i className="fas fa-hand-pointer mr-1" />
+              <i className="fas fa-hand-pointer me-1" />
               {t('tap_session_for_buffet')}
             </p>
           )}

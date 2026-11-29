@@ -424,7 +424,7 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
                       >
                         <td className="px-3 py-2.5 font-mono text-xs dark:text-white text-gray-800 whitespace-nowrap">
                           {isSelected && (
-                            <i className="fas fa-caret-right text-indigo-500 mr-1.5" />
+                            <i className="fas fa-caret-right text-indigo-500 me-1.5" />
                           )}
                           {day.date}
                         </td>
@@ -552,14 +552,16 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
                     {detailSessions.map((session) => {
                       const isExpanded = expandedSessionId === session.id;
                       const hasOrders = session.orders && session.orders.length > 0;
+                      const hasSegments = session.billingSegments && session.billingSegments.length > 1;
+                      const isExpandable = hasOrders || hasSegments;
                       return (
                         <>
                           <tr
                             key={session.id}
                             className={`border-t dark:border-gray-700 border-gray-200 transition-colors ${
-                              hasOrders ? 'cursor-pointer hover:dark:bg-gray-700/40 hover:bg-gray-50' : ''
+                              isExpandable ? 'cursor-pointer hover:dark:bg-gray-700/40 hover:bg-gray-50' : ''
                             } ${isExpanded ? 'dark:bg-gray-700/30 bg-gray-50' : ''}`}
-                            onClick={() => hasOrders && toggleSession(session.id)}
+                            onClick={() => isExpandable && toggleSession(session.id)}
                           >
                             <td className="px-3 py-2.5">
                               <div className="font-bold dark:text-white text-gray-800">
@@ -573,7 +575,13 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
                               </div>
                             </td>
                             <td className="px-3 py-2.5 dark:text-gray-300 text-gray-600 hidden sm:table-cell">
-                              {session.stationId}
+                              <div>{session.stationId}</div>
+                              {hasSegments && (
+                                <span className="inline-flex items-center gap-1 mt-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-600 dark:text-cyan-300">
+                                  <i className="fas fa-right-left text-[9px]" />
+                                  {t('transferred_badge')} ({session.billingSegments.length})
+                                </span>
+                              )}
                             </td>
                             <td className="px-3 py-2.5 text-right dark:text-gray-300 text-gray-600 hidden md:table-cell">
                               {formatDuration(session.durationMinutes)}
@@ -593,32 +601,67 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
                               </div>
                             </td>
                             <td className="px-3 py-2.5 text-center">
-                              {hasOrders && (
+                              {isExpandable && (
                                 <i className={`fas fa-chevron-${isExpanded ? 'up' : 'down'} text-gray-400 text-[10px]`} />
                               )}
                             </td>
                           </tr>
-                          {isExpanded && hasOrders && (
-                            <tr key={`${session.id}-orders`} className="dark:bg-gray-900/50 bg-gray-50/80">
-                              <td colSpan="5" className="px-4 py-3">
-                                <div className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-2">
-                                  {t('products')}
-                                </div>
-                                <div className="space-y-1.5">
-                                  {session.orders.map((order) => (
-                                    <div
-                                      key={order.id}
-                                      className="flex justify-between items-center text-xs"
-                                    >
-                                      <span className="dark:text-gray-300 text-gray-700">
-                                        {order.quantity}× {order.name}
-                                      </span>
-                                      <span className="font-bold text-emerald-500">
-                                        {formatUsd(order.totalPrice)}
-                                      </span>
+                          {isExpanded && isExpandable && (
+                            <tr key={`${session.id}-details`} className="dark:bg-gray-900/50 bg-gray-50/80">
+                              <td colSpan="5" className="px-4 py-3 space-y-3">
+                                {hasSegments && (
+                                  <div>
+                                    <div className="text-[10px] font-black uppercase tracking-widest text-cyan-500 mb-2">
+                                      <i className="fas fa-right-left me-1.5" />
+                                      {t('session_segments')}
                                     </div>
-                                  ))}
-                                </div>
+                                    <div className="space-y-1.5">
+                                      {session.billingSegments.map((seg, idx) => (
+                                        <div
+                                          key={`${seg.station}-${idx}`}
+                                          className="flex justify-between items-center gap-2 text-xs"
+                                        >
+                                          <span className="dark:text-gray-300 text-gray-700">
+                                            <span className="font-mono font-bold">{seg.station}</span>
+                                            {' · '}
+                                            {seg.deviceName || seg.deviceType}
+                                            {' ('}
+                                            {seg.pricingTier || t('standard_rate')}
+                                            {') · '}
+                                            {formatDuration(seg.durationMinutes)}
+                                            {' @ '}
+                                            {formatUsd(seg.hourlyRate)}/h
+                                          </span>
+                                          <span className="font-bold text-emerald-500 shrink-0">
+                                            {formatUsd(seg.cost)}
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+                                {hasOrders && (
+                                  <div>
+                                    <div className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-2">
+                                      {t('products')}
+                                    </div>
+                                    <div className="space-y-1.5">
+                                      {session.orders.map((order) => (
+                                        <div
+                                          key={order.id}
+                                          className="flex justify-between items-center text-xs"
+                                        >
+                                          <span className="dark:text-gray-300 text-gray-700">
+                                            {order.quantity}× {order.name}
+                                          </span>
+                                          <span className="font-bold text-emerald-500">
+                                            {formatUsd(order.totalPrice)}
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
                               </td>
                             </tr>
                           )}
@@ -790,7 +833,7 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
                 disabled={savingCurrency}
                 className="px-3 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-black disabled:opacity-60 transition shrink-0"
               >
-                <i className={`fas ${savingCurrency ? 'fa-spinner fa-spin' : 'fa-save'} mr-1`} />
+                <i className={`fas ${savingCurrency ? 'fa-spinner fa-spin' : 'fa-save'} me-1`} />
                 {t('save_changes')}
               </button>
             )}

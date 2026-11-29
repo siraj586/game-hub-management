@@ -159,7 +159,7 @@ const InventoryManager = ({ embedded = false }) => {
             onClick={addItem}
             className="px-4 py-2.5 rounded-xl bg-amber-500 text-white font-bold text-sm hover:bg-amber-600"
           >
-            <i className="fas fa-plus mr-2" />
+            <i className="fas fa-plus me-2" />
             {t('add_item')}
           </button>
         )}
@@ -288,7 +288,7 @@ const InventoryManager = ({ embedded = false }) => {
                   onClick={removeSelectedItem}
                   className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white transition"
                 >
-                  <i className="fas fa-trash mr-1" />
+                  <i className="fas fa-trash me-1" />
                   {t('delete_item')}
                 </button>
               </div>
@@ -395,7 +395,7 @@ const InventoryManager = ({ embedded = false }) => {
                 disabled={saving}
                 className="w-full mt-2 px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold disabled:opacity-60"
               >
-                <i className={`fas ${saving ? 'fa-spinner fa-spin' : 'fa-save'} mr-2`} />
+                <i className={`fas ${saving ? 'fa-spinner fa-spin' : 'fa-save'} me-2`} />
                 {t('save_inventory')}
               </button>
             </div>

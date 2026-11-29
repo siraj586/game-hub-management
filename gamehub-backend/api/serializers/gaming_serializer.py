@@ -170,6 +170,8 @@ class SessionSerializer(serializers.ModelSerializer):
             "pausedDuration": data["paused_duration"],
             "metadata": data["metadata"],
             "pricingTier": (data["metadata"] or {}).get("pricing_tier"),
+            "billingSegments": instance.get_billing_segments(),
+            "deviceColor": instance.resource_unit.resource_type.get_color(),
             "inCurrentBusinessDay": data["in_current_business_day"],
             "alerted10min": False,
         }

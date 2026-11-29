@@ -153,7 +153,7 @@ const LoginPage = () => {
           onClick={toggleLanguage}
           className="px-3 py-2 rounded-xl text-sm font-bold dark:bg-gray-800 bg-white border dark:border-gray-600 border-gray-300 dark:text-blue-400 text-blue-600 shadow-sm"
         >
-          <i className="fas fa-globe mr-1" />
+          <i className="fas fa-globe me-1" />
           {t.lang}
         </button>
         <button
@@ -187,7 +187,7 @@ const LoginPage = () => {
                   : 'dark:text-gray-500 text-gray-400 hover:dark:text-gray-300'
                   }`}
               >
-                <i className="fas fa-sign-in-alt mr-2" />
+                <i className="fas fa-sign-in-alt me-2" />
                 {t.login}
               </button>
               {bootstrapStatus.needs_setup && (
@@ -199,7 +199,7 @@ const LoginPage = () => {
                     : 'dark:text-gray-500 text-gray-400 hover:dark:text-gray-300'
                     }`}
                 >
-                  <i className="fas fa-store mr-2" />
+                  <i className="fas fa-store me-2" />
                   {t.setup}
                 </button>
               )}
@@ -208,7 +208,7 @@ const LoginPage = () => {
             <div className="p-8">
               {bootstrapStatus.needs_setup && effectiveMode === 'setup' && (
                 <p className="text-xs text-center mb-6 px-3 py-2 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                  <i className="fas fa-info-circle mr-1" />
+                  <i className="fas fa-info-circle me-1" />
                   {t.firstTimeNote}
                 </p>
               )}
@@ -268,7 +268,7 @@ const LoginPage = () => {
                   )}
 
                   <p className="text-[11px] text-center dark:text-gray-500 text-gray-400">
-                    <i className="fas fa-exchange-alt mr-1 opacity-60" />
+                    <i className="fas fa-exchange-alt me-1 opacity-60" />
                     {t.switchHint}
                   </p>
 
@@ -367,7 +367,7 @@ const LoginPage = () => {
 
               {error && (
                 <p className="mt-4 text-sm text-center text-red-500 dark:text-red-400 font-medium animate-pulse">
-                  <i className="fas fa-exclamation-circle mr-1" />
+                  <i className="fas fa-exclamation-circle me-1" />
                   {error}
                 </p>
               )}

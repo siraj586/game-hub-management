@@ -13,7 +13,7 @@ from api.models import (
     InventoryItem,
     AuditLog,
 )
-from api.models.resource_model import normalize_pricing_tiers
+from api.models.resource_model import normalize_device_color, normalize_pricing_tiers
 from .permissions_view import IsOwner
 
 
@@ -29,13 +29,17 @@ class BulkSetupView(APIView):
         inventory_items = request.data.get("inventory_items", [])
 
         # ─── Feature Flags ───────────────────────────────────────────────────
-        FeatureFlag.objects.all().delete()
+        incoming_flag_keys = {item["key"] for item in feature_flags}
+        FeatureFlag.objects.exclude(key="backup_sync_folder").delete()
         for item in feature_flags:
-            FeatureFlag.objects.create(
+            FeatureFlag.objects.update_or_create(
                 key=item["key"],
-                enabled=item.get("enabled", True),
-                config=item.get("config", {}),
+                defaults={
+                    "enabled": item.get("enabled", True),
+                    "config": item.get("config", {}),
+                },
             )
+        _ = incoming_flag_keys
 
         # ─── Resource Types ───────────────────────────────────────────────────
         type_map = {}
@@ -56,6 +60,19 @@ class BulkSetupView(APIView):
                     raise serializers.ValidationError({"resource_types": exc.message})
             elif existing_type and "pricing_tiers" in (existing_type.metadata or {}):
                 metadata["pricing_tiers"] = existing_type.get_pricing_tiers()
+
+            if "color" in item or "color" in metadata:
+                raw_color = item["color"] if "color" in item else metadata.get("color")
+                try:
+                    normalized_color = normalize_device_color(raw_color)
+                except DjangoValidationError as exc:
+                    raise serializers.ValidationError({"resource_types": exc.message})
+                if normalized_color:
+                    metadata["color"] = normalized_color
+                else:
+                    metadata.pop("color", None)
+            elif existing_type and existing_type.get_color():
+                metadata["color"] = existing_type.get_color()
 
             obj, created = ResourceType.objects.update_or_create(
                 code=item["code"],

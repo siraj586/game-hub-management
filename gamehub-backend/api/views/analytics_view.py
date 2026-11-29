@@ -224,6 +224,8 @@ class AnalyticsView(APIView):
                 "paymentCurrency": session.original_payment_currency or "UNKNOWN",
                 "paidAmount": _money(session.original_payment_amount) if session.original_payment_amount is not None else None,
                 "exchangeRate": float(session.exchange_rate) if session.exchange_rate is not None else None,
+                "pricingTier": (session.metadata or {}).get("pricing_tier"),
+                "billingSegments": session.get_billing_segments(session.end_time),
                 "orders": [
                     {
                         "id": order.id,

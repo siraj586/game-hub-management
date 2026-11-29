@@ -40,7 +40,7 @@ const SessionHistory = ({ onViewReceipt }) => {
               onClick={clearAllActivity}
               className="px-4 py-2 border border-red-500/50 text-red-500 rounded-xl text-sm font-bold hover:bg-red-500 hover:text-white transition"
             >
-              <i className="fas fa-trash-alt mr-2"></i> {t('clear_all_activity')}
+              <i className="fas fa-trash-alt me-2"></i> {t('clear_all_activity')}
             </button>
           )}
         </div>
@@ -73,11 +73,27 @@ const SessionHistory = ({ onViewReceipt }) => {
                     <td className="px-4 py-2 font-mono text-xs">#{session.id.toString().slice(-5)}</td>
                     <td className="px-4 py-2 font-medium dark:text-white text-gray-800">{session.name}</td>
                     <td className="px-4 py-2 dark:text-gray-300 text-gray-700">
-                      {session.stationId} <span className="text-xs opacity-70">({session.deviceType})</span>
-                      {session.pricingTier?.label && (
-                        <span className="ms-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-300">
-                          {session.pricingTier.label}
-                        </span>
+                      <div>
+                        {session.stationId} <span className="text-xs opacity-70">({session.deviceType})</span>
+                        {session.pricingTier?.label && (
+                          <span className="ms-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-300">
+                            {session.pricingTier.label}
+                          </span>
+                        )}
+                      </div>
+                      {session.billingSegments && session.billingSegments.length > 1 && (
+                        <div className="mt-1 space-y-0.5 text-[10px] dark:text-cyan-300/90 text-cyan-700">
+                          {session.billingSegments.map((seg, idx) => (
+                            <div key={`${seg.station}-${idx}`} className="flex items-center gap-1 flex-wrap">
+                              <span className="font-mono font-bold">{seg.station}</span>
+                              <span className="opacity-80">
+                                ({seg.deviceName || seg.deviceType} · {seg.pricingTier || t('standard_rate')})
+                              </span>
+                              <span>· {formatDuration(seg.durationMinutes)}</span>
+                              <span className="font-bold text-emerald-500">${Number(seg.cost || 0).toFixed(2)}</span>
+                            </div>
+                          ))}
+                        </div>
                       )}
                     </td>
                     <td className="px-4 py-2 text-xs dark:text-gray-400 text-gray-500">

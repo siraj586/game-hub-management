@@ -92,7 +92,7 @@ const StandaloneSalesPage = () => {
                   : 'text-gray-500 hover:text-indigo-500'
               }`}
             >
-              <i className="fas fa-cash-register mr-2" />
+              <i className="fas fa-cash-register me-2" />
               {t('nav_sales')}
             </button>
           )}
@@ -105,7 +105,7 @@ const StandaloneSalesPage = () => {
                 : 'text-gray-500 hover:text-amber-500'
             }`}
           >
-            <i className="fas fa-boxes-stacked mr-2" />
+            <i className="fas fa-boxes-stacked me-2" />
             {t('nav_inventory')}
           </button>
         </div>

@@ -5,6 +5,8 @@ import UserManagement from './UserManagement';
 import AuditLogsView from './AuditLogsView';
 import BackupsPanel from './BackupsPanel';
 import PricingTiersEditor from './PricingTiersEditor';
+import DeviceColorPicker from './DeviceColorPicker';
+import { DEVICE_COLOR_OPTIONS } from '../utils/helpers';
 import { hasPermission } from '../utils/permissions';
 
 const expenseCategories = [
@@ -24,6 +26,7 @@ const deviceSnapshot = (deviceList) =>
     count: Number(device.count || 0),
     pricing_strategy: device.pricing_strategy || 'HOURLY',
     base_price: Number(device.base_price || 0),
+    color: device.color || '',
     pricing_tiers: (device.pricing_tiers || []).map(tier => ({
       id: (tier.id || '').trim(),
       label: (tier.label || '').trim(),
@@ -286,7 +289,7 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
                 <i className={`fas ${tab.icon} w-4 text-center ${activeTab === tab.id ? '' : tab.color}`} />
                 <span className="truncate">{tab.label}</span>
                 {activeTab === tab.id && (
-                  <span className="ml-auto w-1.5 h-1.5 rounded-full bg-current opacity-60" />
+                  <span className="ms-auto w-1.5 h-1.5 rounded-full bg-current opacity-60" />
                 )}
               </button>
             ))}
@@ -395,7 +398,7 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
                     {enabledExpenseCount > 0 && (
                       <div className="border-t border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50 px-5 py-4">
                         <p className="text-[11px] font-extrabold uppercase tracking-wider text-gray-400 mb-3">
-                          <i className="fas fa-calendar-alt mr-1.5" />
+                          <i className="fas fa-calendar-alt me-1.5" />
                           {t('month')} — {expenseMonth}
                         </p>
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -469,7 +472,7 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
                           onClick={addDevice}
                           className="mt-4 px-5 py-2 bg-indigo-500 hover:bg-indigo-600 text-white text-sm font-bold rounded-xl transition shadow-sm"
                         >
-                          <i className="fas fa-plus mr-2" />
+                          <i className="fas fa-plus me-2" />
                           {t('add_device')}
                         </button>
                       </div>
@@ -493,7 +496,17 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
                               onClick={() => setExpandedDevice(isExpanded ? null : index)}
                               className="w-full flex items-center gap-4 px-5 py-4 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition text-left"
                             >
-                              <span className="w-9 h-9 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center shrink-0 text-sm">
+                              <span
+                                className="w-9 h-9 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center shrink-0 text-sm"
+                                style={
+                                  d.color
+                                    ? {
+                                        backgroundColor: `${DEVICE_COLOR_OPTIONS.find((c) => c.id === d.color)?.swatch || '#6366f1'}22`,
+                                        color: DEVICE_COLOR_OPTIONS.find((c) => c.id === d.color)?.swatch || '#6366f1',
+                                      }
+                                    : undefined
+                                }
+                              >
                                 <i className="fas fa-desktop" />
                               </span>
                               <div className="flex-1 min-w-0">
@@ -506,7 +519,7 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
                                   <span className="text-[10px] text-gray-400">{d.count} {t('stations')}</span>
                                   <span className="text-gray-300 dark:text-gray-600">·</span>
                                   <span className="text-[10px] text-gray-400">
-                                    <i className={`fas ${strategyIcon} mr-1 opacity-60`} />
+                                    <i className={`fas ${strategyIcon} me-1 opacity-60`} />
                                     ${d.base_price}
                                   </span>
                                   {(d.pricing_tiers || []).length > 0 && (
@@ -516,7 +529,7 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
                                   )}
                                   {stoppedCount > 0 && (
                                     <span className="text-[10px] text-orange-500 font-bold">
-                                      <i className="fas fa-pause-circle mr-1" />{stoppedCount} {t('stopped')}
+                                      <i className="fas fa-pause-circle me-1" />{stoppedCount} {t('stopped')}
                                     </span>
                                   )}
                                 </div>
@@ -580,7 +593,7 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
                                 {/* Pricing */}
                                 <div>
                                   <p className="text-[11px] font-extrabold uppercase tracking-wider text-gray-400 mb-3">
-                                    <i className="fas fa-tag mr-1.5" />
+                                    <i className="fas fa-tag me-1.5" />
                                     {t('pricing_strategy')}
                                   </p>
                                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -618,7 +631,12 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
                                       />
                                     </FieldGroup>
                                   </div>
-                                  <div className="mt-4">
+                                  <div className="mt-4 space-y-4">
+                                    <DeviceColorPicker
+                                      value={d.color || ''}
+                                      onChange={nextColor => updateDevice(index, 'color', nextColor)}
+                                      t={t}
+                                    />
                                     <PricingTiersEditor
                                       tiers={d.pricing_tiers || []}
                                       basePrice={d.base_price}
@@ -634,7 +652,7 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
                                   <div>
                                     <div className="flex items-center justify-between mb-3">
                                       <p className="text-[11px] font-extrabold uppercase tracking-wider text-gray-400">
-                                        <i className="fas fa-circle-dot mr-1.5" />
+                                        <i className="fas fa-circle-dot me-1.5" />
                                         {t('station_status')}
                                       </p>
                                       <span className="text-[10px] text-gray-400">

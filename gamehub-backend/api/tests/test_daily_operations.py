@@ -286,3 +286,56 @@ class BackupTests(SessionFixtureMixin, APITransactionTestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
         self.assertEqual(self.client.get(self.url).status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(self.client.post(self.url).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(
+            self.client.patch(f"{self.url}sync-folder/", {"path": ""}, format="json").status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_backup_sync_folder_copies_new_backups_automatically(self):
+        sync_root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, sync_root, ignore_errors=True)
+
+        patch_resp = self.client.patch(
+            f"{self.url}sync-folder/",
+            {"path": sync_root},
+            format="json",
+        )
+        self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(patch_resp.data["sync_folder"]["enabled"])
+        synced_dir = Path(patch_resp.data["sync_folder"]["path"])
+        self.assertTrue(synced_dir.is_dir())
+
+        create_resp = self.client.post(self.url)
+        self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+        backup_name = create_resp.data["name"]
+        self.assertTrue((synced_dir / backup_name).is_file())
+        self.assertTrue(create_resp.data["sync_folder"]["last_sync_at"])
+
+        # Disabling sync folder clears enabled flag cleanly
+        disable_resp = self.client.patch(
+            f"{self.url}sync-folder/",
+            {"path": ""},
+            format="json",
+        )
+        self.assertEqual(disable_resp.status_code, status.HTTP_200_OK)
+        self.assertFalse(disable_resp.data["sync_folder"]["enabled"])
+
+    def test_auto_detect_google_drive_folder_enables_sync_automatically(self):
+        from unittest.mock import patch
+
+        fake_drive = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, fake_drive, ignore_errors=True)
+
+        with patch("api.backups.detect_google_drive_folders", return_value=[fake_drive]):
+            get_resp = self.client.get(self.url)
+            self.assertEqual(get_resp.status_code, status.HTTP_200_OK)
+            sync_info = get_resp.data["sync_folder"]
+            self.assertTrue(sync_info["enabled"])
+            self.assertTrue(sync_info["auto_detected"])
+            synced_dir = Path(sync_info["path"])
+            self.assertTrue(synced_dir.is_dir())
+
+            # Creating a backup automatically mirrors into the auto-detected Drive folder
+            create_resp = self.client.post(self.url)
+            self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+            self.assertTrue((synced_dir / create_resp.data["name"]).is_file())

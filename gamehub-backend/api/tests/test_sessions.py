@@ -842,3 +842,94 @@ class SessionViewSetTests(BaseAPITestCase):
         self.assertEqual(session.resource_unit, ru_ps5)
         self.assertEqual(session.effective_hourly_rate, Decimal("18.00"))
         self.assertEqual(response.data["pricingTier"]["id"], "multi")
+
+    def test_transfer_open_session_accumulates_segment_costs(self):
+        """30m Ping Pong ($4/hr = $2) + 60m Billiards ($6/hr = $6) => $8 total with both segments."""
+        self.grant_staff_permission(can_start_session=True, can_end_session=True)
+        self.authenticate('staff')
+
+        rt_pp = ResourceType.objects.create(
+            name="Ping Pong", code="PP", prefix="PP-", base_price=Decimal("4.00")
+        )
+        ru_pp = ResourceUnit.objects.create(resource_type=rt_pp, code="PP-01")
+        rt_bl = ResourceType.objects.create(
+            name="Billiards", code="BL", prefix="BL-", base_price=Decimal("6.00")
+        )
+        ru_bl = ResourceUnit.objects.create(resource_type=rt_bl, code="BL-01")
+
+        # Start session 30 minutes ago on Ping Pong
+        started_at = timezone.now() - timedelta(minutes=30)
+        session = Session.objects.create(
+            customer_name="Segment Gamer",
+            resource_unit=ru_pp,
+            session_type=Session.SESSION_POSTPAID,
+            start_time=started_at,
+        )
+
+        # Transfer now to Billiards -> locks ~30m Ping Pong (~$2.00)
+        transfer_resp = self.client.post(
+            f'{self.url}{session.id}/transfer_station/',
+            {"stationId": "BL-01", "reason": "Switched to Billiards"},
+            format="json",
+        )
+        self.assertEqual(transfer_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(transfer_resp.data["billingSegments"]), 2)
+        self.assertEqual(transfer_resp.data["billingSegments"][0]["station"], "PP-01")
+        self.assertAlmostEqual(
+            float(transfer_resp.data["billingSegments"][0]["cost"]), 2.0, delta=0.05
+        )
+
+        # End session 60 minutes after transfer -> adds $6.00 for Billiards => ~$8.00 total
+        session.refresh_from_db()
+        end_ts = timezone.now() + timedelta(minutes=60)
+        session.end_session(ref_time=end_ts)
+        self.assertAlmostEqual(float(session.final_cost), 8.0, delta=0.05)
+
+        segments = session.get_billing_segments(end_ts)
+        self.assertEqual(len(segments), 2)
+        self.assertEqual(segments[0]["station"], "PP-01")
+        self.assertEqual(segments[1]["station"], "BL-01")
+        self.assertAlmostEqual(float(segments[1]["cost"]), 6.0, delta=0.05)
+
+    def test_change_tier_open_session_accumulates_separate_segment_costs(self):
+        """30m at Standard 2P ($4/hr = $2) + switch to 4P ($6/hr) for 60m ($6) => $8 total on same station."""
+        self.grant_staff_permission(can_start_session=True, can_end_session=True)
+        self.authenticate('staff')
+
+        rt_ps = ResourceType.objects.create(
+            name="PS5",
+            code="PS5_SPLIT",
+            prefix="PS5-",
+            base_price=Decimal("4.00"),
+            metadata={"pricing_tiers": [{"id": "multi", "label": "Multi (4P)", "price": "6.00"}]},
+        )
+        ru_ps = ResourceUnit.objects.create(resource_type=rt_ps, code="PS5-01")
+
+        session = Session.objects.create(
+            customer_name="Friends",
+            resource_unit=ru_ps,
+            session_type=Session.SESSION_POSTPAID,
+            start_time=timezone.now() - timedelta(minutes=30),
+        )
+
+        # Switch from Standard (2P, $4/hr) to Multi (4P, $6/hr) after 30 minutes
+        resp = self.client.post(
+            f'{self.url}{session.id}/change_tier/',
+            {"pricingTierId": "multi"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(resp.data["billingSegments"]), 2)
+        self.assertEqual(resp.data["billingSegments"][0]["station"], "PS5-01")
+        self.assertIsNone(resp.data["billingSegments"][0]["pricingTier"])
+        self.assertAlmostEqual(float(resp.data["billingSegments"][0]["cost"]), 2.0, delta=0.05)
+        self.assertEqual(resp.data["billingSegments"][1]["pricingTier"], "Multi (4P)")
+
+        # End 60 minutes later -> total should be $2 + $6 = $8
+        session.refresh_from_db()
+        end_ts = timezone.now() + timedelta(minutes=60)
+        session.end_session(ref_time=end_ts)
+        self.assertAlmostEqual(float(session.final_cost), 8.0, delta=0.05)
+        segments = session.get_billing_segments(end_ts)
+        self.assertEqual(len(segments), 2)
+        self.assertAlmostEqual(float(segments[1]["cost"]), 6.0, delta=0.05)

@@ -21,7 +21,7 @@ const SessionOrderModal = ({ session, onClose }) => {
         <div className="p-5 border-b dark:border-gray-700 border-gray-200 flex justify-between items-start gap-3">
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-amber-500 mb-1">
-              <i className="fas fa-coffee mr-1" />
+              <i className="fas fa-coffee me-1" />
               {t('add_buffet_to_session')}
             </p>
             <h2 className="text-xl font-black dark:text-white text-gray-800">{session.name}</h2>

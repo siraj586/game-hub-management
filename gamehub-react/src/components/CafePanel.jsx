@@ -42,7 +42,7 @@ const CafePanel = () => {
             onClick={() => setIsQuickSellOpen(true)}
             className="text-[11px] px-3 py-1.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-lg font-bold hover:bg-amber-500 hover:text-white transition"
           >
-            <i className="fas fa-shopping-cart mr-1"></i> {t('quick_sell')}
+            <i className="fas fa-shopping-cart me-1"></i> {t('quick_sell')}
           </button>
         )}
       </div>
@@ -51,7 +51,7 @@ const CafePanel = () => {
 
       {lowStockItems.length > 0 && (
         <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300">
-          <i className="fas fa-triangle-exclamation mr-2"></i>
+          <i className="fas fa-triangle-exclamation me-2"></i>
           Low stock: {lowStockItems.map(item => item.name).join(', ')}
         </div>
       )}

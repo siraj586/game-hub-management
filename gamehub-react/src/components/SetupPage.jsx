@@ -2,20 +2,58 @@ import { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { defaultCurrencySettings } from '../utils/currency';
 import PricingTiersEditor from './PricingTiersEditor';
+import DeviceColorPicker from './DeviceColorPicker';
 
 const STEP_DEVICE = 0;
 const STEP_SYSTEM = 1;
 const STEP_CAFE = 2;
 const STEP_DONE = 3;
 
-const defaultDevices = [
-  { id: 'PC', name: '🖥️ Gaming PC', prefix: 'PC-', count: 4, pricing_strategy: 'HOURLY', base_price: 3.00 },
-  { id: 'PS', name: '🎮 PlayStation', prefix: 'PS-', count: 2, pricing_strategy: 'HOURLY', base_price: 5.00 },
+const getDefaultDevices = (language) => [
+  {
+    id: 'PC',
+    name: language === 'ar' ? '🖥️ كمبيوتر ألعاب' : '🖥️ Gaming PC',
+    prefix: 'PC-',
+    count: 4,
+    pricing_strategy: 'HOURLY',
+    base_price: 3.0,
+    color: 'blue',
+    pricing_tiers: [],
+  },
+  {
+    id: 'PS',
+    name: language === 'ar' ? '🎮 بلايستيشن' : '🎮 PlayStation',
+    prefix: 'PS-',
+    count: 2,
+    pricing_strategy: 'HOURLY',
+    base_price: 5.0,
+    color: 'rose',
+    pricing_tiers: [],
+  },
 ];
-const defaultCafe = [
-  { name: '☕ Coffee', price: 1.50, cost_price: 0.50, stock: 100, minStock: 10 },
-  { name: '🥤 Soda', price: 1.00, cost_price: 0.30, stock: 100, minStock: 10 },
-  { name: '🍕 Pizza Slice', price: 2.50, cost_price: 1.00, stock: 50, minStock: 5 },
+
+const getDefaultCafe = (language) => [
+  {
+    name: language === 'ar' ? '☕ قهوة' : '☕ Coffee',
+    price: 1.5,
+    cost_price: 0.5,
+    stock: 100,
+    minStock: 10,
+  },
+  {
+    name: language === 'ar' ? '🥤 مشروب غازي' : '🥤 Soda',
+    price: 1.0,
+    cost_price: 0.3,
+    stock: 100,
+    minStock: 10,
+  },
+  {
+    name: language === 'ar' ? '🍕 قطعة بيتزا' : '🍕 Pizza Slice',
+    price: 2.5,
+    cost_price: 1.0,
+    stock: 50,
+    minStock: 5,
+  },
 ];
 
 const expenseOptions = [
@@ -41,20 +79,30 @@ const StepIndicator = ({ current, t }) => {
       {steps.map((label, i) => (
         <div key={i} className="flex items-center">
           <div className="flex flex-col items-center">
-            <div className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm transition-all duration-300
-              ${i < current ? 'bg-emerald-500 text-white' :
-                i === current ? 'bg-indigo-500 text-white ring-4 ring-indigo-500/30' :
-                'dark:bg-gray-700 bg-gray-200 dark:text-gray-400 text-gray-400'}`}>
+            <div
+              className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm transition-all duration-300
+              ${
+                i < current
+                  ? 'bg-emerald-500 text-white'
+                  : i === current
+                    ? 'bg-indigo-500 text-white ring-4 ring-indigo-500/30'
+                    : 'dark:bg-gray-700 bg-gray-200 dark:text-gray-400 text-gray-400'
+              }`}
+            >
               {i < current ? <i className="fas fa-check text-xs" /> : i + 1}
             </div>
-            <span className={`text-[11px] sm:text-xs mt-1 font-medium
-              ${i === current ? 'text-indigo-500' : 'dark:text-gray-500 text-gray-400'}`}>
+            <span
+              className={`text-[11px] sm:text-xs mt-1 font-medium
+              ${i === current ? 'text-indigo-500' : 'dark:text-gray-500 text-gray-400'}`}
+            >
               {label}
             </span>
           </div>
           {i < steps.length - 1 && (
-            <div className={`w-10 sm:w-14 h-0.5 mb-4 mx-1 transition-all duration-500
-              ${i < current ? 'bg-emerald-500' : 'dark:bg-gray-700 bg-gray-200'}`} />
+            <div
+              className={`w-10 sm:w-14 h-0.5 mb-4 mx-1 transition-all duration-500
+              ${i < current ? 'bg-emerald-500' : 'dark:bg-gray-700 bg-gray-200'}`}
+            />
           )}
         </div>
       ))}
@@ -64,30 +112,71 @@ const StepIndicator = ({ current, t }) => {
 
 // ─── Step 0: Devices ─────────────────────────────────────────────────────────
 
-const DeviceStep = ({ devices, setDevices, shopName, setShopName, onNext, showAlert, language, t }) => {
+const DeviceStep = ({
+  devices,
+  setDevices,
+  shopName,
+  setShopName,
+  onNext,
+  showAlert,
+  language,
+  t,
+}) => {
+  const isRtl = language === 'ar';
+
   const addDevice = () => {
     let newId = 'NEW';
     let c = 1;
-    while (devices.some(d => d.id === newId)) { newId = `NEW${c}`; c++; }
-    setDevices(prev => [...prev, { id: newId, name: t('new_device'), prefix: 'ND-', count: 1, pricing_strategy: 'HOURLY', base_price: 5.00 }]);
+    while (devices.some((d) => d.id === newId)) {
+      newId = `NEW${c}`;
+      c += 1;
+    }
+    setDevices((prev) => [
+      ...prev,
+      {
+        id: newId,
+        name: t('new_device'),
+        prefix: 'ND-',
+        count: 1,
+        pricing_strategy: 'HOURLY',
+        base_price: 5.0,
+        color: '',
+        pricing_tiers: [],
+      },
+    ]);
   };
 
   const update = (index, field, value) =>
-    setDevices(prev => prev.map((d, i) => i === index ? { ...d, [field]: value } : d));
+    setDevices((prev) => prev.map((d, i) => (i === index ? { ...d, [field]: value } : d)));
 
-  const remove = (index) =>
-    setDevices(prev => prev.filter((_, i) => i !== index));
+  const remove = (index) => setDevices((prev) => prev.filter((_, i) => i !== index));
 
   const validate = async () => {
-    if (!shopName.trim()) { await showAlert(t('setup_shop_required')); return; }
-    if (devices.length === 0) { await showAlert(t('setup_device_required')); return; }
+    if (!shopName.trim()) {
+      await showAlert(t('setup_shop_required'));
+      return;
+    }
+    if (devices.length === 0) {
+      await showAlert(t('setup_device_required'));
+      return;
+    }
     const ids = new Set();
-    for (let d of devices) {
-      if (!d.id.trim() || !d.name.trim() || !d.prefix.trim()) { await showAlert(t('setup_fill_device_fields')); return; }
-      if (ids.has(d.id.toLowerCase())) { await showAlert(t('setup_duplicate_id').replace('{id}', d.id)); return; }
+    for (const d of devices) {
+      if (!d.id.trim() || !d.name.trim() || !d.prefix.trim()) {
+        await showAlert(t('setup_fill_device_fields'));
+        return;
+      }
+      if (ids.has(d.id.toLowerCase())) {
+        await showAlert(t('setup_duplicate_id').replace('{id}', d.id));
+        return;
+      }
       ids.add(d.id.toLowerCase());
-      for (let tier of (d.pricing_tiers || [])) {
-        if (!(tier.label || '').trim() || Number(tier.price) < 0 || Number.isNaN(Number(tier.price))) {
+      for (const tier of d.pricing_tiers || []) {
+        if (
+          !(tier.label || '').trim() ||
+          Number(tier.price) < 0 ||
+          Number.isNaN(Number(tier.price))
+        ) {
           await showAlert(t('tier_label_required'));
           return;
         }
@@ -100,7 +189,7 @@ const DeviceStep = ({ devices, setDevices, shopName, setShopName, onNext, showAl
     <div>
       <div className="text-center mb-8">
         <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-indigo-500/10 mb-4">
-          <i className="fas fa-gamepad text-3xl text-indigo-500"></i>
+          <i className="fas fa-gamepad text-3xl text-indigo-500" />
         </div>
         <h2 className="text-2xl font-extrabold dark:text-white text-gray-800">
           {t('setup_device_title')}
@@ -114,50 +203,81 @@ const DeviceStep = ({ devices, setDevices, shopName, setShopName, onNext, showAl
         <label className="block text-sm font-bold text-indigo-900 dark:text-indigo-300 mb-2">
           {t('shop_hall_name')}
         </label>
-        <input 
-          value={shopName} 
-          onChange={e => setShopName(e.target.value)}
-          placeholder="e.g. Matrix Gaming Lounge"
-          className="w-full px-4 py-3 rounded-lg border text-base font-bold dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500" 
+        <input
+          value={shopName}
+          onChange={(e) => setShopName(e.target.value)}
+          placeholder={t('setup_shop_placeholder')}
+          className="w-full px-4 py-3 rounded-lg border text-base font-bold dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500"
         />
       </div>
 
-      <div className="space-y-3 max-h-[340px] overflow-y-auto custom-scrollbar pr-1">
+      <div className="space-y-3 max-h-[380px] overflow-y-auto custom-scrollbar pe-1">
         {devices.map((d, i) => (
-          <div key={i} className="rounded-xl border dark:border-gray-600 border-gray-200 dark:bg-gray-700/40 bg-gray-50 p-4">
+          <div
+            key={i}
+            className="rounded-xl border dark:border-gray-600 border-gray-200 dark:bg-gray-700/40 bg-gray-50 p-4"
+          >
             <div className="grid grid-cols-2 gap-3 mb-3">
               <div>
-                <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">{t('display_name')}</label>
-                <input value={d.name} onChange={e => update(i, 'name', e.target.value)}
-                  placeholder="e.g. 🎮 PlayStation"
-                  className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500/50" />
+                <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">
+                  {t('display_name')}
+                </label>
+                <input
+                  value={d.name}
+                  onChange={(e) => update(i, 'name', e.target.value)}
+                  placeholder={t('setup_device_name_placeholder')}
+                  className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500/50"
+                />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">{t('short_id')}</label>
-                <input value={d.id} onChange={e => update(i, 'id', e.target.value.toUpperCase())}
-                  placeholder="e.g. PS"
-                  className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500/50" />
+                <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">
+                  {t('short_id')}
+                </label>
+                <input
+                  dir="ltr"
+                  value={d.id}
+                  onChange={(e) => update(i, 'id', e.target.value.toUpperCase())}
+                  placeholder="PS5"
+                  className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500/50"
+                />
               </div>
             </div>
             <div className="grid grid-cols-3 gap-3 mb-3">
               <div className="col-span-2">
-                <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">{t('station_prefix')}</label>
-                <input value={d.prefix} onChange={e => update(i, 'prefix', e.target.value)}
-                  placeholder="e.g. PS-"
-                  className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500/50" />
+                <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">
+                  {t('station_prefix')}
+                </label>
+                <input
+                  dir="ltr"
+                  value={d.prefix}
+                  onChange={(e) => update(i, 'prefix', e.target.value)}
+                  placeholder="PS-"
+                  className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500/50"
+                />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">{t('count')}</label>
-                <input type="number" min="1" value={d.count}
-                    onChange={e => update(i, 'count', parseInt(e.target.value) || 1)}
-                    className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500/50" />
+                <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">
+                  {t('count')}
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  value={d.count}
+                  onChange={(e) => update(i, 'count', parseInt(e.target.value, 10) || 1)}
+                  className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500/50"
+                />
               </div>
             </div>
             <div className="grid grid-cols-3 gap-3">
               <div className="col-span-2">
-                <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">{t('pricing_strategy')}</label>
-                <select value={d.pricing_strategy} onChange={e => update(i, 'pricing_strategy', e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500/50">
+                <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">
+                  {t('pricing_strategy')}
+                </label>
+                <select
+                  value={d.pricing_strategy}
+                  onChange={(e) => update(i, 'pricing_strategy', e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500/50"
+                >
                   <option value="HOURLY">{t('hourly_rate')}</option>
                   <option value="FIXED">{t('fixed_price')}</option>
                   <option value="PER_GAME">{t('per_game')}</option>
@@ -165,21 +285,37 @@ const DeviceStep = ({ devices, setDevices, shopName, setShopName, onNext, showAl
               </div>
               <div className="flex items-end gap-2">
                 <div className="flex-1">
-                  <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">{t('base_price')} ($)</label>
-                  <input type="number" step="0.5" min="0" value={d.base_price} onChange={e => update(i, 'base_price', parseFloat(e.target.value) || 0)}
-                    className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500/50" />
+                  <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">
+                    {t('base_price')} ($)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    value={d.base_price}
+                    onChange={(e) => update(i, 'base_price', parseFloat(e.target.value) || 0)}
+                    className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500/50"
+                  />
                 </div>
-                <button onClick={() => remove(i)}
-                  className="shrink-0 w-9 h-9 flex items-center justify-center rounded-lg text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 transition">
-                  <i className="fas fa-trash text-sm"></i>
+                <button
+                  type="button"
+                  onClick={() => remove(i)}
+                  className="shrink-0 w-9 h-9 flex items-center justify-center rounded-lg text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 transition"
+                >
+                  <i className="fas fa-trash text-sm" />
                 </button>
               </div>
             </div>
-            <div className="mt-3">
+            <div className="mt-3 space-y-3">
+              <DeviceColorPicker
+                value={d.color || ''}
+                onChange={(nextColor) => update(i, 'color', nextColor)}
+                t={t}
+              />
               <PricingTiersEditor
                 tiers={d.pricing_tiers || []}
                 basePrice={d.base_price}
-                onChange={nextTiers => update(i, 'pricing_tiers', nextTiers)}
+                onChange={(nextTiers) => update(i, 'pricing_tiers', nextTiers)}
                 language={language}
                 t={t}
               />
@@ -188,37 +324,59 @@ const DeviceStep = ({ devices, setDevices, shopName, setShopName, onNext, showAl
         ))}
       </div>
 
-      <button onClick={addDevice}
-        className="mt-4 w-full py-2.5 rounded-xl border-2 border-dashed dark:border-gray-600 border-gray-300 dark:text-gray-400 text-gray-500 hover:border-indigo-500 hover:text-indigo-500 transition text-sm font-medium">
-        <i className="fas fa-plus mr-2"></i> {t('add_device')}
+      <button
+        type="button"
+        onClick={addDevice}
+        className="mt-4 w-full py-2.5 rounded-xl border-2 border-dashed dark:border-gray-600 border-gray-300 dark:text-gray-400 text-gray-500 hover:border-indigo-500 hover:text-indigo-500 transition text-sm font-medium"
+      >
+        <i className="fas fa-plus me-2" />
+        {t('add_device')}
       </button>
 
-      <button onClick={validate}
-        className="mt-6 w-full py-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 text-white font-bold flex items-center justify-center gap-2 hover:shadow-lg transition active:scale-95">
-        {t('next_services')} <i className="fas fa-arrow-right"></i>
+      <button
+        type="button"
+        onClick={validate}
+        className="mt-6 w-full py-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 text-white font-bold flex items-center justify-center gap-2 hover:shadow-lg transition active:scale-95"
+      >
+        {t('next_settings')}
+        <i className={`fas ${isRtl ? 'fa-arrow-left' : 'fa-arrow-right'}`} />
       </button>
     </div>
   );
 };
 
-// ─── Step 1: Cafe / Services ─────────────────────────────────────────────────
+// ─── Step 1: Core Settings ───────────────────────────────────────────────────
 
-const SystemStep = ({ currency, setCurrency, expenseSettings, setExpenseSettings, onNext, onBack, showAlert, t }) => {
+const SystemStep = ({
+  currency,
+  setCurrency,
+  expenseSettings,
+  setExpenseSettings,
+  onNext,
+  onBack,
+  showAlert,
+  language,
+  t,
+}) => {
+  const isRtl = language === 'ar';
+
   const updateCurrency = (field, value) => {
-    setCurrency(prev => ({ ...prev, [field]: value }));
+    setCurrency((prev) => ({ ...prev, [field]: value }));
   };
 
   const toggleLocalCurrency = (enabled) => {
-    setCurrency(prev => ({
+    setCurrency((prev) => ({
       ...prev,
       local_currency_enabled: enabled,
-      local_currency_code: enabled ? (prev.local_currency_code || 'SYP') : prev.local_currency_code,
-      local_currency_name: enabled ? (prev.local_currency_name || 'Syrian Pound') : prev.local_currency_name,
+      local_currency_code: enabled ? prev.local_currency_code || 'SYP' : prev.local_currency_code,
+      local_currency_name: enabled
+        ? prev.local_currency_name || (language === 'ar' ? 'الليرة السورية' : 'Syrian Pound')
+        : prev.local_currency_name,
     }));
   };
 
   const updateExpense = (field, value) => {
-    setExpenseSettings(prev => ({ ...prev, [field]: value }));
+    setExpenseSettings((prev) => ({ ...prev, [field]: value }));
   };
 
   const validate = async () => {
@@ -239,9 +397,11 @@ const SystemStep = ({ currency, setCurrency, expenseSettings, setExpenseSettings
     <div>
       <div className="text-center mb-8">
         <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-emerald-500/10 mb-4">
-          <i className="fas fa-sliders-h text-3xl text-emerald-500"></i>
+          <i className="fas fa-sliders-h text-3xl text-emerald-500" />
         </div>
-        <h2 className="text-2xl font-extrabold dark:text-white text-gray-800">{t('core_settings')}</h2>
+        <h2 className="text-2xl font-extrabold dark:text-white text-gray-800">
+          {t('core_settings')}
+        </h2>
         <p className="dark:text-gray-400 text-gray-500 mt-2 text-sm">
           {t('core_settings_subtitle')}
         </p>
@@ -253,7 +413,7 @@ const SystemStep = ({ currency, setCurrency, expenseSettings, setExpenseSettings
             <input
               type="checkbox"
               checked={Boolean(currency.local_currency_enabled)}
-              onChange={e => toggleLocalCurrency(e.target.checked)}
+              onChange={(e) => toggleLocalCurrency(e.target.checked)}
               className="h-4 w-4"
             />
             {t('enable_local_currency')}
@@ -262,36 +422,51 @@ const SystemStep = ({ currency, setCurrency, expenseSettings, setExpenseSettings
           {currency.local_currency_enabled && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
               <div>
-                <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">{t('currency')}</label>
+                <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">
+                  {t('currency')}
+                </label>
                 <select
                   value={currency.local_currency_code || 'SYP'}
-                  onChange={e => {
+                  onChange={(e) => {
                     const code = e.target.value;
                     updateCurrency('local_currency_code', code);
-                    updateCurrency('local_currency_name', code === 'SYP' ? 'Syrian Pound' : 'Lebanese Pound');
+                    updateCurrency(
+                      'local_currency_name',
+                      code === 'SYP'
+                        ? language === 'ar'
+                          ? 'الليرة السورية'
+                          : 'Syrian Pound'
+                        : language === 'ar'
+                          ? 'الليرة اللبنانية'
+                          : 'Lebanese Pound',
+                    );
                   }}
                   className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white"
                 >
-                  <option value="SYP">SYP - Syrian Pound</option>
-                  <option value="LBP">LBP - Lebanese Pound</option>
+                  <option value="SYP">{t('syp_option')}</option>
+                  <option value="LBP">{t('lbp_option')}</option>
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">{t('currency_name')}</label>
+                <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">
+                  {t('currency_name')}
+                </label>
                 <input
                   value={currency.local_currency_name || ''}
-                  onChange={e => updateCurrency('local_currency_name', e.target.value)}
+                  onChange={(e) => updateCurrency('local_currency_name', e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white"
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">{t('local_units_per_usd')}</label>
+                <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">
+                  {t('local_units_per_usd')}
+                </label>
                 <input
                   type="number"
                   step="0.01"
                   min="0.01"
                   value={currency.local_units_per_usd || ''}
-                  onChange={e => updateCurrency('local_units_per_usd', e.target.value)}
+                  onChange={(e) => updateCurrency('local_units_per_usd', e.target.value)}
                   placeholder="13800"
                   className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white"
                 />
@@ -301,14 +476,16 @@ const SystemStep = ({ currency, setCurrency, expenseSettings, setExpenseSettings
         </div>
 
         <div className="rounded-xl border dark:border-gray-600 border-gray-200 dark:bg-gray-700/40 bg-gray-50 p-4">
-          <h3 className="text-sm font-bold dark:text-gray-200 text-gray-700 mb-3">{t('monthly_expense_categories')}</h3>
+          <h3 className="text-sm font-bold dark:text-gray-200 text-gray-700 mb-3">
+            {t('monthly_expense_categories')}
+          </h3>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {expenseOptions.map(([key, labelKey]) => (
               <label key={key} className="flex items-center gap-2 text-sm dark:text-gray-300 text-gray-600">
                 <input
                   type="checkbox"
                   checked={Boolean(expenseSettings[key])}
-                  onChange={e => updateExpense(key, e.target.checked)}
+                  onChange={(e) => updateExpense(key, e.target.checked)}
                   className="h-4 w-4"
                 />
                 {t(labelKey)}
@@ -319,30 +496,52 @@ const SystemStep = ({ currency, setCurrency, expenseSettings, setExpenseSettings
       </div>
 
       <div className="mt-6 flex gap-3">
-        <button onClick={onBack}
-          className="px-5 py-3 rounded-xl dark:bg-gray-700 bg-gray-200 dark:text-gray-300 text-gray-700 font-bold transition hover:opacity-80">
-          <i className="fas fa-arrow-left mr-2"></i> {t('back')}
+        <button
+          type="button"
+          onClick={onBack}
+          className="px-5 py-3 rounded-xl dark:bg-gray-700 bg-gray-200 dark:text-gray-300 text-gray-700 font-bold transition hover:opacity-80 flex items-center gap-2"
+        >
+          <i className={`fas ${isRtl ? 'fa-arrow-right' : 'fa-arrow-left'}`} />
+          {t('back')}
         </button>
-        <button onClick={validate}
-          className="flex-1 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 text-white font-bold flex items-center justify-center gap-2 hover:shadow-lg transition active:scale-95">
-          {t('next_services')} <i className="fas fa-arrow-right"></i>
+        <button
+          type="button"
+          onClick={validate}
+          className="flex-1 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 text-white font-bold flex items-center justify-center gap-2 hover:shadow-lg transition active:scale-95"
+        >
+          {t('next_services')}
+          <i className={`fas ${isRtl ? 'fa-arrow-left' : 'fa-arrow-right'}`} />
         </button>
       </div>
     </div>
   );
 };
 
-const CafeStep = ({ cafeItems, setCafeItems, onNext, onBack, showAlert, t }) => {
-  const add = () => setCafeItems(prev => [...prev, { name: '', price: 1.00, cost_price: 0.50, stock: 50, minStock: 5 }]);
+// ─── Step 2: Cafe / Services ─────────────────────────────────────────────────
+
+const CafeStep = ({ cafeItems, setCafeItems, onNext, onBack, showAlert, language, t }) => {
+  const isRtl = language === 'ar';
+
+  const add = () =>
+    setCafeItems((prev) => [...prev, { name: '', price: 1.0, cost_price: 0.5, stock: 50, minStock: 5 }]);
   const update = (i, field, val) =>
-    setCafeItems(prev => prev.map((c, idx) => idx === i ? { ...c, [field]: val } : c));
-  const remove = (i) => setCafeItems(prev => prev.filter((_, idx) => idx !== i));
+    setCafeItems((prev) => prev.map((c, idx) => (idx === i ? { ...c, [field]: val } : c)));
+  const remove = (i) => setCafeItems((prev) => prev.filter((_, idx) => idx !== i));
 
   const validate = async () => {
-    for (let c of cafeItems) {
-      if (!c.name.trim()) { await showAlert(t('setup_item_name_required')); return; }
-      if (c.price < 0) { await showAlert(t('setup_price_nonnegative')); return; }
-      if (c.stock < 0 || c.minStock < 0) { await showAlert(t('setup_stock_nonnegative')); return; }
+    for (const c of cafeItems) {
+      if (!c.name.trim()) {
+        await showAlert(t('setup_item_name_required'));
+        return;
+      }
+      if (c.price < 0) {
+        await showAlert(t('setup_price_nonnegative'));
+        return;
+      }
+      if (c.stock < 0 || c.minStock < 0) {
+        await showAlert(t('setup_stock_nonnegative'));
+        return;
+      }
     }
     onNext();
   };
@@ -351,34 +550,75 @@ const CafeStep = ({ cafeItems, setCafeItems, onNext, onBack, showAlert, t }) => 
     <div>
       <div className="text-center mb-8">
         <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-amber-500/10 mb-4">
-          <i className="fas fa-coffee text-3xl text-amber-500"></i>
+          <i className="fas fa-coffee text-3xl text-amber-500" />
         </div>
-        <h2 className="text-2xl font-extrabold dark:text-white text-gray-800">{t('cafe_services')}</h2>
-        <p className="dark:text-gray-400 text-gray-500 mt-2 text-sm">{t('cafe_services_subtitle')}</p>
+        <h2 className="text-2xl font-extrabold dark:text-white text-gray-800">
+          {t('cafe_services')}
+        </h2>
+        <p className="dark:text-gray-400 text-gray-500 mt-2 text-sm">
+          {t('cafe_services_subtitle')}
+        </p>
       </div>
 
-      <div className="space-y-3 max-h-[320px] overflow-y-auto custom-scrollbar pr-1">
+      <div className="space-y-3 max-h-[320px] overflow-y-auto custom-scrollbar pe-1">
         {cafeItems.map((c, i) => (
-          <div key={i} className="grid grid-cols-12 gap-2 items-center rounded-xl border dark:border-gray-600 border-gray-200 dark:bg-gray-700/40 bg-gray-50 p-3">
-            <input value={c.name} onChange={e => update(i, 'name', e.target.value)}
-              placeholder={`${t('item_name')} (e.g. Coffee)`}
-              className="col-span-12 sm:col-span-4 px-2 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-amber-500/50" />
-            <input type="number" step="0.25" min="0" value={c.price} placeholder={t('sale_price_short')}
-              onChange={e => update(i, 'price', parseFloat(e.target.value) || 0)}
-              className="col-span-6 sm:col-span-2 px-2 py-2 rounded-lg border text-[11px] font-bold text-amber-600 dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-amber-500/50" title={t('sale_price')} />
-            <input type="number" step="0.25" min="0" value={c.cost_price} placeholder={t('cost_price_short')}
-              onChange={e => update(i, 'cost_price', parseFloat(e.target.value) || 0)}
-              className="col-span-6 sm:col-span-2 px-2 py-2 rounded-lg border text-[11px] text-gray-500 dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-amber-500/50" title={t('cost_price')} />
-            <input type="number" step="1" min="0" value={c.stock} placeholder={t('stock')}
-              onChange={e => update(i, 'stock', parseInt(e.target.value) || 0)}
-              className="col-span-5 sm:col-span-2 px-2 py-2 rounded-lg border text-[11px] font-mono dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-amber-500/50" title={t('stock_quantity')} />
-            <input type="number" step="1" min="0" value={c.minStock ?? 0} placeholder={t('min_stock')}
-              onChange={e => update(i, 'minStock', parseInt(e.target.value) || 0)}
-              className="col-span-5 sm:col-span-1 px-2 py-2 rounded-lg border text-[11px] font-mono dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-amber-500/50" title={t('minimum_stock')} />
+          <div
+            key={i}
+            className="grid grid-cols-12 gap-2 items-center rounded-xl border dark:border-gray-600 border-gray-200 dark:bg-gray-700/40 bg-gray-50 p-3"
+          >
+            <input
+              value={c.name}
+              onChange={(e) => update(i, 'name', e.target.value)}
+              placeholder={t('setup_item_placeholder')}
+              className="col-span-12 sm:col-span-4 px-2 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-amber-500/50"
+            />
+            <input
+              type="number"
+              step="0.25"
+              min="0"
+              value={c.price}
+              placeholder={t('sale_price_short')}
+              onChange={(e) => update(i, 'price', parseFloat(e.target.value) || 0)}
+              className="col-span-6 sm:col-span-2 px-2 py-2 rounded-lg border text-[11px] font-bold text-amber-600 dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-amber-500/50"
+              title={t('sale_price')}
+            />
+            <input
+              type="number"
+              step="0.25"
+              min="0"
+              value={c.cost_price}
+              placeholder={t('cost_price_short')}
+              onChange={(e) => update(i, 'cost_price', parseFloat(e.target.value) || 0)}
+              className="col-span-6 sm:col-span-2 px-2 py-2 rounded-lg border text-[11px] text-gray-500 dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-amber-500/50"
+              title={t('cost_price')}
+            />
+            <input
+              type="number"
+              step="1"
+              min="0"
+              value={c.stock}
+              placeholder={t('stock')}
+              onChange={(e) => update(i, 'stock', parseInt(e.target.value, 10) || 0)}
+              className="col-span-5 sm:col-span-2 px-2 py-2 rounded-lg border text-[11px] font-mono dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-amber-500/50"
+              title={t('stock_quantity')}
+            />
+            <input
+              type="number"
+              step="1"
+              min="0"
+              value={c.minStock ?? 0}
+              placeholder={t('min_stock')}
+              onChange={(e) => update(i, 'minStock', parseInt(e.target.value, 10) || 0)}
+              className="col-span-5 sm:col-span-1 px-2 py-2 rounded-lg border text-[11px] font-mono dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-amber-500/50"
+              title={t('minimum_stock')}
+            />
             <div className="col-span-2 sm:col-span-1 flex justify-end">
-              <button onClick={() => remove(i)}
-                className="w-8 h-8 flex items-center justify-center rounded-lg text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 transition">
-                <i className="fas fa-trash text-xs"></i>
+              <button
+                type="button"
+                onClick={() => remove(i)}
+                className="w-8 h-8 flex items-center justify-center rounded-lg text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 transition"
+              >
+                <i className="fas fa-trash text-xs" />
               </button>
             </div>
           </div>
@@ -390,44 +630,60 @@ const CafeStep = ({ cafeItems, setCafeItems, onNext, onBack, showAlert, t }) => 
         )}
       </div>
 
-      <button onClick={add}
-        className="mt-4 w-full py-2.5 rounded-xl border-2 border-dashed dark:border-gray-600 border-gray-300 dark:text-gray-400 text-gray-500 hover:border-amber-500 hover:text-amber-500 transition text-sm font-medium">
-        <i className="fas fa-plus mr-2"></i> {t('add_item')}
+      <button
+        type="button"
+        onClick={add}
+        className="mt-4 w-full py-2.5 rounded-xl border-2 border-dashed dark:border-gray-600 border-gray-300 dark:text-gray-400 text-gray-500 hover:border-amber-500 hover:text-amber-500 transition text-sm font-medium"
+      >
+        <i className="fas fa-plus me-2" />
+        {t('add_item')}
       </button>
 
       <div className="mt-6 flex gap-3">
-        <button onClick={onBack}
-          className="px-5 py-3 rounded-xl dark:bg-gray-700 bg-gray-200 dark:text-gray-300 text-gray-700 font-bold transition hover:opacity-80">
-          <i className="fas fa-arrow-left mr-2"></i> {t('back')}
+        <button
+          type="button"
+          onClick={onBack}
+          className="px-5 py-3 rounded-xl dark:bg-gray-700 bg-gray-200 dark:text-gray-300 text-gray-700 font-bold transition hover:opacity-80 flex items-center gap-2"
+        >
+          <i className={`fas ${isRtl ? 'fa-arrow-right' : 'fa-arrow-left'}`} />
+          {t('back')}
         </button>
-        <button onClick={validate}
-          className="flex-1 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold flex items-center justify-center gap-2 hover:shadow-lg transition active:scale-95">
-          {t('finish_setup')} <i className="fas fa-check"></i>
+        <button
+          type="button"
+          onClick={validate}
+          className="flex-1 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold flex items-center justify-center gap-2 hover:shadow-lg transition active:scale-95"
+        >
+          {t('finish_setup')} <i className="fas fa-check" />
         </button>
       </div>
     </div>
   );
 };
 
-// ─── Step 2: Done ─────────────────────────────────────────────────────────────
+// ─── Step 3: Done ────────────────────────────────────────────────────────────
 
 const DoneStep = ({ devicesCount, cafeCount, onGo, t }) => (
   <div className="text-center py-4">
     <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-emerald-500/10 mb-6">
-      <i className="fas fa-check-circle text-5xl text-emerald-500"></i>
+      <i className="fas fa-check-circle text-5xl text-emerald-500" />
     </div>
-    <h2 className="text-2xl font-extrabold dark:text-white text-gray-800 mb-2">{t('setup_done_title')}</h2>
+    <h2 className="text-2xl font-extrabold dark:text-white text-gray-800 mb-2">
+      {t('setup_done_title')}
+    </h2>
     <p className="dark:text-gray-400 text-gray-500 text-sm mb-8">
       {t('setup_done_summary').replace('{devices}', devicesCount).replace('{items}', cafeCount)}
     </p>
-    <button onClick={onGo}
-      className="w-full py-4 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 text-white font-bold text-lg flex items-center justify-center gap-2 hover:shadow-lg transition active:scale-95">
-      <i className="fas fa-rocket"></i> {t('go_dashboard')}
+    <button
+      type="button"
+      onClick={onGo}
+      className="w-full py-4 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 text-white font-bold text-lg flex items-center justify-center gap-2 hover:shadow-lg transition active:scale-95"
+    >
+      <i className="fas fa-rocket" /> {t('go_dashboard')}
     </button>
   </div>
 );
 
-// ─── Main SetupPage ───────────────────────────────────────────────────────────
+// ─── Main SetupPage ──────────────────────────────────────────────────────────
 
 const SetupPage = () => {
   const {
@@ -440,27 +696,35 @@ const SetupPage = () => {
     currencySettings,
     monthlyExpenseSettings,
     language,
+    toggleLanguage,
     showAlert,
     t,
   } = useApp();
   const [step, setStep] = useState(STEP_DEVICE);
-  const [devices, setDevices] = useState(defaultDevices);
-  const [cafeItems, setCafeItems] = useState(defaultCafe);
+  const [devices, setDevices] = useState(() => getDefaultDevices(language));
+  const [cafeItems, setCafeItems] = useState(() => getDefaultCafe(language));
   const [shopName, setShopName] = useState(savedSystemName || '');
   const [currency, setCurrency] = useState({ ...defaultCurrencySettings, ...(currencySettings || {}) });
   const [expenseSettings, setExpenseSettings] = useState({ ...(monthlyExpenseSettings || {}) });
 
-  // Requirement: Only OWNER or superuser allowed
   const canSetup = permissions?.manage_settings;
 
   if (isAuthenticated && !canSetup) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4 dark:bg-gray-900 bg-gray-50">
         <div className="bg-white dark:bg-gray-800 p-8 rounded-3xl shadow-xl max-w-md text-center border border-red-500/20">
-          <i className="fas fa-exclamation-triangle text-5xl text-red-500 mb-4"></i>
-          <h2 className="text-2xl font-bold dark:text-white text-gray-800 mb-2">{t('access_denied')}</h2>
+          <i className="fas fa-exclamation-triangle text-5xl text-red-500 mb-4" />
+          <h2 className="text-2xl font-bold dark:text-white text-gray-800 mb-2">
+            {t('access_denied')}
+          </h2>
           <p className="text-gray-500 dark:text-gray-400 mb-6">{t('setup_admin_only')}</p>
-          <button onClick={() => window.location.reload()} className="w-full py-3 rounded-xl bg-indigo-600 text-white font-bold">{t('return_to_app')}</button>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="w-full py-3 rounded-xl bg-indigo-600 text-white font-bold"
+          >
+            {t('return_to_app')}
+          </button>
         </div>
       </div>
     );
@@ -480,7 +744,18 @@ const SetupPage = () => {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <div className="flex-1 flex items-center justify-center p-4">
+      <div className="flex justify-end p-4 max-w-2xl w-full mx-auto">
+        <button
+          type="button"
+          onClick={toggleLanguage}
+          className="px-3 py-1.5 rounded-xl text-blue-500 dark:bg-gray-800 bg-white border dark:border-gray-700 border-gray-200 text-xs font-bold shadow-sm hover:opacity-85 transition flex items-center gap-1.5"
+        >
+          <i className="fas fa-globe" />
+          {language === 'ar' ? 'English' : 'العربية'}
+        </button>
+      </div>
+
+      <div className="flex-1 flex items-center justify-center p-4 pt-0">
         <div className="w-full max-w-lg">
           {/* Logo */}
           <div className="text-center mb-8">
@@ -490,11 +765,13 @@ const SetupPage = () => {
                 <span className="text-rose-500">{t('initial_setup')}</span>
               </h1>
             </div>
-            <p className="text-sm dark:text-gray-500 text-gray-400 font-medium">{t('initial_setup_subtitle')}</p>
+            <p className="text-sm dark:text-gray-500 text-gray-400 font-medium">
+              {t('initial_setup_subtitle')}
+            </p>
           </div>
 
           {/* Card */}
-          <div className="rounded-3xl shadow-2xl p-8 dark:bg-gray-800/90 bg-white/95 border dark:border-gray-700 border-gray-200">
+          <div className="rounded-3xl shadow-2xl p-6 sm:p-8 dark:bg-gray-800/90 bg-white/95 border dark:border-gray-700 border-gray-200">
             <StepIndicator current={step} t={t} />
 
             {step === STEP_DEVICE && (
@@ -518,6 +795,7 @@ const SetupPage = () => {
                 onNext={() => setStep(STEP_CAFE)}
                 onBack={() => setStep(STEP_DEVICE)}
                 showAlert={showAlert}
+                language={language}
                 t={t}
               />
             )}
@@ -528,6 +806,7 @@ const SetupPage = () => {
                 onNext={handleFinish}
                 onBack={() => setStep(STEP_SYSTEM)}
                 showAlert={showAlert}
+                language={language}
                 t={t}
               />
             )}
@@ -546,7 +825,9 @@ const SetupPage = () => {
       <footer className="py-6 text-center opacity-60">
         <p className="text-sm dark:text-gray-400 text-gray-500">
           &copy; {new Date().getFullYear()} GameHub Management &nbsp;|&nbsp;
-          <span className="text-indigo-500 font-semibold">Designed by Siraj Masoud &amp; Saer Hamze</span>
+          <span className="text-indigo-500 font-semibold">
+            Designed by Siraj Masoud &amp; Saer Hamze
+          </span>
         </p>
       </footer>
     </div>

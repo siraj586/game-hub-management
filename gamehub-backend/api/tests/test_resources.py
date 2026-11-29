@@ -93,3 +93,22 @@ class ResourceViewSetTests(BaseAPITestCase):
             format="json",
         )
         self.assertEqual(invalid_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_owner_can_configure_and_validate_device_color(self):
+        self.authenticate('owner')
+        response = self.client.patch(
+            f'{self.rt_url}{self.rt1.id}/',
+            {"color": "emerald"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["color"], "emerald")
+        self.rt1.refresh_from_db()
+        self.assertEqual(self.rt1.get_color(), "emerald")
+
+        invalid = self.client.patch(
+            f'{self.rt_url}{self.rt1.id}/',
+            {"color": "neon-rainbow"},
+            format="json",
+        )
+        self.assertEqual(invalid.status_code, status.HTTP_400_BAD_REQUEST)

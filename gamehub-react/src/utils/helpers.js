@@ -33,16 +33,20 @@ export const formatOrderSummary = (orders) => {
   return Object.entries(counts).map(([name, qty]) => qty > 1 ? `${qty}x ${name}` : name).join(', ');
 };
 
-const deviceColorPalette = [
-  { light: 'rgba(219, 234, 254, 0.72)', dark: 'rgba(37, 99, 235, 0.16)', border: 'rgba(59, 130, 246, 0.36)', text: '#1d4ed8' },
-  { light: 'rgba(220, 252, 231, 0.72)', dark: 'rgba(22, 163, 74, 0.15)', border: 'rgba(34, 197, 94, 0.34)', text: '#15803d' },
-  { light: 'rgba(254, 243, 199, 0.72)', dark: 'rgba(217, 119, 6, 0.16)', border: 'rgba(245, 158, 11, 0.36)', text: '#b45309' },
-  { light: 'rgba(237, 233, 254, 0.72)', dark: 'rgba(124, 58, 237, 0.16)', border: 'rgba(139, 92, 246, 0.36)', text: '#6d28d9' },
-  { light: 'rgba(252, 231, 243, 0.72)', dark: 'rgba(219, 39, 119, 0.15)', border: 'rgba(236, 72, 153, 0.34)', text: '#be185d' },
-  { light: 'rgba(204, 251, 241, 0.72)', dark: 'rgba(13, 148, 136, 0.15)', border: 'rgba(20, 184, 166, 0.34)', text: '#0f766e' },
-  { light: 'rgba(255, 237, 213, 0.72)', dark: 'rgba(234, 88, 12, 0.15)', border: 'rgba(249, 115, 22, 0.34)', text: '#c2410c' },
-  { light: 'rgba(224, 242, 254, 0.72)', dark: 'rgba(2, 132, 199, 0.15)', border: 'rgba(14, 165, 233, 0.34)', text: '#0369a1' },
+export const DEVICE_COLOR_OPTIONS = [
+  { id: 'rose', swatch: '#f43f5e', light: 'rgba(255, 228, 230, 0.78)', dark: 'rgba(225, 29, 72, 0.18)', border: 'rgba(244, 63, 94, 0.38)', text: '#be123c' },
+  { id: 'blue', swatch: '#3b82f6', light: 'rgba(219, 234, 254, 0.78)', dark: 'rgba(37, 99, 235, 0.18)', border: 'rgba(59, 130, 246, 0.38)', text: '#1d4ed8' },
+  { id: 'emerald', swatch: '#10b981', light: 'rgba(209, 250, 229, 0.78)', dark: 'rgba(5, 150, 105, 0.18)', border: 'rgba(16, 185, 129, 0.38)', text: '#047857' },
+  { id: 'amber', swatch: '#f59e0b', light: 'rgba(254, 243, 199, 0.78)', dark: 'rgba(217, 119, 6, 0.18)', border: 'rgba(245, 158, 11, 0.38)', text: '#b45309' },
+  { id: 'violet', swatch: '#8b5cf6', light: 'rgba(237, 233, 254, 0.78)', dark: 'rgba(124, 58, 237, 0.18)', border: 'rgba(139, 92, 246, 0.38)', text: '#6d28d9' },
+  { id: 'cyan', swatch: '#06b6d4', light: 'rgba(207, 250, 254, 0.78)', dark: 'rgba(8, 145, 178, 0.18)', border: 'rgba(6, 182, 212, 0.38)', text: '#0e7490' },
+  { id: 'orange', swatch: '#f97316', light: 'rgba(255, 237, 213, 0.78)', dark: 'rgba(234, 88, 12, 0.18)', border: 'rgba(249, 115, 22, 0.38)', text: '#c2410c' },
+  { id: 'pink', swatch: '#ec4899', light: 'rgba(252, 231, 243, 0.78)', dark: 'rgba(219, 39, 119, 0.18)', border: 'rgba(236, 72, 153, 0.38)', text: '#be185d' },
+  { id: 'teal', swatch: '#14b8a6', light: 'rgba(204, 251, 241, 0.78)', dark: 'rgba(13, 148, 136, 0.18)', border: 'rgba(20, 184, 166, 0.38)', text: '#0f766e' },
+  { id: 'slate', swatch: '#64748b', light: 'rgba(226, 232, 240, 0.85)', dark: 'rgba(71, 85, 105, 0.28)', border: 'rgba(148, 163, 184, 0.4)', text: '#334155' },
 ];
+
+const deviceColorPalette = DEVICE_COLOR_OPTIONS;
 
 const getStableColorIndex = (value = '') => {
   const key = value.toString().trim();
@@ -56,8 +60,8 @@ const getStableColorIndex = (value = '') => {
 };
 
 export const getDeviceTintStyle = (value = '', darkMode = false, options = {}) => {
-  const { includeBorder = true } = options;
-  const tone = getDeviceColorTone(value, darkMode);
+  const { includeBorder = true, color: customColor = '' } = options;
+  const tone = getDeviceColorTone(value, darkMode, customColor);
   const style = {
     backgroundColor: tone.backgroundColor,
     boxShadow: `inset 0 0 0 1px ${tone.borderColor}`,
@@ -79,15 +83,20 @@ export const getActiveDurationMs = (session, refDate = new Date()) => {
   return Math.max(0, refDate - start - paused);
 };
 
-export const getDeviceColorTone = (value = '', darkMode = false) => {
-  const v = value.toString().toLowerCase();
-  let color;
-  if (v.includes('pc')) {
-    color = { light: 'rgba(229, 231, 235, 1)', dark: 'rgba(55, 65, 81, 1)', border: 'rgba(156, 163, 175, 1)', text: '#374151' };
-  } else if (v.includes('ps') || v.includes('playstation')) {
-    color = { light: 'rgba(254, 202, 202, 1)', dark: 'rgba(127, 29, 29, 1)', border: 'rgba(248, 113, 113, 1)', text: '#991b1b' };
-  } else {
-    color = deviceColorPalette[getStableColorIndex(value)];
+export const getDeviceColorTone = (value = '', darkMode = false, customColor = '') => {
+  const preset = customColor
+    ? DEVICE_COLOR_OPTIONS.find((item) => item.id === String(customColor).toLowerCase())
+    : null;
+  let color = preset;
+  if (!color) {
+    const v = value.toString().toLowerCase();
+    if (v.includes('pc')) {
+      color = { light: 'rgba(229, 231, 235, 1)', dark: 'rgba(55, 65, 81, 1)', border: 'rgba(156, 163, 175, 1)', text: '#374151' };
+    } else if (v.includes('ps') || v.includes('playstation')) {
+      color = { light: 'rgba(254, 202, 202, 1)', dark: 'rgba(127, 29, 29, 1)', border: 'rgba(248, 113, 113, 1)', text: '#991b1b' };
+    } else {
+      color = deviceColorPalette[getStableColorIndex(value)];
+    }
   }
   return {
     backgroundColor: darkMode ? color.dark : color.light,

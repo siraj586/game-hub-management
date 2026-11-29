@@ -67,7 +67,7 @@ const FinalizeModal = ({ sessionId, onClose }) => {
         {/* Header */}
         <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center bg-gray-50 dark:bg-gray-900 shrink-0">
           <h2 className="text-xl font-bold dark:text-white text-gray-800 flex items-center">
-            <i className="fas fa-file-invoice-dollar text-cyan-500 mr-2"></i>
+            <i className="fas fa-file-invoice-dollar text-cyan-500 me-2"></i>
             {session.endTime ? 'Session Receipt' : 'Finalize Session'}
           </h2>
           <button onClick={onClose} className="text-gray-400 hover:text-red-500 transition text-xl">
@@ -100,6 +100,18 @@ const FinalizeModal = ({ sessionId, onClose }) => {
               <div className="receipt-item font-bold text-xs text-gray-900">
                 <span>PLAY COST:</span><span>${playCost.toFixed(2)}</span>
               </div>
+              {session.billingSegments && session.billingSegments.length > 1 && (
+                <div className="mt-1 space-y-0.5 ps-1">
+                  {session.billingSegments.map((seg, idx) => (
+                    <div key={`${seg.station}-${idx}`} className="receipt-item text-[10px] text-gray-700">
+                      <span>
+                        {seg.station} ({seg.pricingTier || t('standard_rate')} · {formatDuration(seg.durationMinutes)} @ ${Number(seg.hourlyRate || 0).toFixed(2)}/h)
+                      </span>
+                      <span>${Number(seg.cost || 0).toFixed(2)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
               {session.orders && session.orders.length > 0 && (
                 <>
                   <div className="mt-1 text-[9px] font-bold opacity-60 uppercase text-gray-700">Cafe:</div>

@@ -4,6 +4,31 @@ from django.core.exceptions import ValidationError
 from django.db import models
 
 
+ALLOWED_DEVICE_COLORS = (
+    "rose",
+    "blue",
+    "emerald",
+    "amber",
+    "violet",
+    "cyan",
+    "orange",
+    "slate",
+    "pink",
+    "teal",
+)
+
+
+def normalize_device_color(value):
+    color = str(value or "").strip().lower()
+    if not color:
+        return ""
+    if color not in ALLOWED_DEVICE_COLORS:
+        raise ValidationError(
+            f"Unsupported device color '{color}'. Choose one of: {', '.join(ALLOWED_DEVICE_COLORS)}."
+        )
+    return color
+
+
 def _slugify_tier_id(raw_value, fallback_index):
     slug = re.sub(r"[^a-z0-9_-]+", "_", str(raw_value or "").strip().lower()).strip("_")
     return (slug or f"tier_{fallback_index}")[:40]
@@ -78,6 +103,13 @@ class ResourceType(models.Model):
 
     class Meta:
         ordering = ["name"]
+
+    def get_color(self):
+        raw = (self.metadata or {}).get("color")
+        try:
+            return normalize_device_color(raw)
+        except ValidationError:
+            return ""
 
     def get_pricing_tiers(self):
         raw = (self.metadata or {}).get("pricing_tiers")

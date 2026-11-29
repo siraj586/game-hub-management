@@ -591,13 +591,45 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        old_station_code = session.resource_unit.code
+        old_unit = session.resource_unit
+        old_station_code = old_unit.code
+        old_strategy = session.pricing_strategy
         old_rate = session.effective_hourly_rate
+        old_tier = (session.metadata or {}).get("pricing_tier")
         new_rate = (
             Decimal(str(selected_tier["price"]))
             if selected_tier
             else Decimal(str(target_unit.resource_type.base_price))
         )
+
+        # Lock the elapsed time and cost on the previous station as a billing segment
+        now_ts = timezone.now()
+        meta = dict(session.metadata or {})
+        total_active_ms_so_far = session.get_active_ms(now_ts)
+        prev_offset_ms = int(meta.get("segment_active_offset_ms") or 0)
+        seg_ms = max(0, total_active_ms_so_far - prev_offset_ms)
+        seg_minutes = (Decimal(seg_ms) / Decimal(60000)).quantize(Decimal("0.01"))
+        seg_cost = session.get_current_segment_cost(now_ts)
+
+        billing_segments = list(meta.get("billing_segments") or [])
+        billing_segments.append(
+            {
+                "station": old_station_code,
+                "deviceType": old_unit.resource_type.code,
+                "deviceName": old_unit.resource_type.name,
+                "pricingStrategy": old_strategy,
+                "pricingTier": old_tier.get("label") if isinstance(old_tier, dict) else None,
+                "startedAt": meta.get("current_segment_started_at") or session.start_time.isoformat(),
+                "endedAt": now_ts.isoformat(),
+                "durationMinutes": float(seg_minutes),
+                "hourlyRate": str(old_rate.quantize(Decimal("0.01"))),
+                "cost": str(seg_cost),
+                "reason": reason,
+            }
+        )
+        meta["billing_segments"] = billing_segments
+        meta["segment_active_offset_ms"] = total_active_ms_so_far
+        meta["current_segment_started_at"] = now_ts.isoformat()
 
         session.resource_unit = target_unit
         if selected_tier:
@@ -617,11 +649,16 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
             and old_rate != new_rate
             and target_unit.resource_type.pricing_strategy == ResourceType.PRICING_HOURLY
         ):
+            closed_cost_total = sum(
+                (Decimal(str(seg.get("cost", "0"))) for seg in billing_segments),
+                Decimal("0.00"),
+            )
+            consumed_hours = Decimal(total_active_ms_so_far) / Decimal(3600000)
+            remaining_hours = max(Decimal("0"), Decimal(str(session.duration_hours)) - consumed_hours)
             session.prepaid_amount_usd = round_money(
-                Decimal(str(session.duration_hours)) * new_rate
+                closed_cost_total + (remaining_hours * new_rate)
             )
 
-        meta = dict(session.metadata or {})
         if selected_tier:
             meta["pricing_tier"] = {
                 "id": selected_tier["id"],
@@ -639,9 +676,11 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                 "from_rate": str(old_rate),
                 "to_rate": str(new_rate),
                 "to_tier": selected_tier["label"] if selected_tier else None,
+                "segment_minutes": float(seg_minutes),
+                "segment_cost": str(seg_cost),
                 "reason": reason,
                 "by": request.user.username,
-                "at": timezone.now().isoformat(),
+                "at": now_ts.isoformat(),
             }
         )
         meta["transfers"] = transfers
@@ -690,10 +729,11 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
 
         pricing_tier_id = str(request.data.get("pricingTierId") or "").strip()
         old_tier = (session.metadata or {}).get("pricing_tier")
+        old_strategy = session.pricing_strategy
         old_price = (
             session.effective_hourly_rate
-            if session.pricing_strategy == ResourceType.PRICING_HOURLY
-            else session.get_rental_cost()
+            if old_strategy == ResourceType.PRICING_HOURLY
+            else session.get_current_segment_cost()
         )
 
         if pricing_tier_id:
@@ -704,12 +744,6 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             new_price = Decimal(str(tier["price"]))
-            if session.pricing_strategy == ResourceType.PRICING_HOURLY:
-                session.custom_price_per_hour = new_price
-                session.fixed_price = None
-            else:
-                session.fixed_price = new_price
-                session.custom_price_per_hour = None
             new_tier_meta = {
                 "id": tier["id"],
                 "label": tier["label"],
@@ -717,20 +751,63 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
             }
         else:
             new_price = Decimal(str(session.resource_unit.resource_type.base_price))
+            new_tier_meta = None
+
+        # Lock elapsed time and cost under the previous tier as a separate billing segment
+        now_ts = timezone.now()
+        meta = dict(session.metadata or {})
+        total_active_ms_so_far = session.get_active_ms(now_ts)
+        prev_offset_ms = int(meta.get("segment_active_offset_ms") or 0)
+        seg_ms = max(0, total_active_ms_so_far - prev_offset_ms)
+        seg_minutes = (Decimal(seg_ms) / Decimal(60000)).quantize(Decimal("0.01"))
+        seg_cost = session.get_current_segment_cost(now_ts)
+
+        billing_segments = list(meta.get("billing_segments") or [])
+        billing_segments.append(
+            {
+                "station": session.resource_unit.code,
+                "deviceType": session.resource_unit.resource_type.code,
+                "deviceName": session.resource_unit.resource_type.name,
+                "pricingStrategy": old_strategy,
+                "pricingTier": old_tier.get("label") if isinstance(old_tier, dict) else None,
+                "startedAt": meta.get("current_segment_started_at") or session.start_time.isoformat(),
+                "endedAt": now_ts.isoformat(),
+                "durationMinutes": float(seg_minutes),
+                "hourlyRate": str(old_price.quantize(Decimal("0.01"))),
+                "cost": str(seg_cost),
+                "changeType": "tier_change",
+            }
+        )
+        meta["billing_segments"] = billing_segments
+        meta["segment_active_offset_ms"] = total_active_ms_so_far
+        meta["current_segment_started_at"] = now_ts.isoformat()
+
+        if new_tier_meta:
+            if old_strategy == ResourceType.PRICING_HOURLY:
+                session.custom_price_per_hour = new_price
+                session.fixed_price = None
+            else:
+                session.fixed_price = new_price
+                session.custom_price_per_hour = None
+        else:
             session.custom_price_per_hour = None
             session.fixed_price = None
-            new_tier_meta = None
 
         if (
             session.session_type == Session.SESSION_PREPAID
             and session.duration_hours
-            and session.pricing_strategy == ResourceType.PRICING_HOURLY
+            and old_strategy == ResourceType.PRICING_HOURLY
         ):
+            closed_cost_total = sum(
+                (Decimal(str(seg.get("cost", "0"))) for seg in billing_segments),
+                Decimal("0.00"),
+            )
+            consumed_hours = Decimal(total_active_ms_so_far) / Decimal(3600000)
+            remaining_hours = max(Decimal("0"), Decimal(str(session.duration_hours)) - consumed_hours)
             session.prepaid_amount_usd = round_money(
-                Decimal(str(session.duration_hours)) * new_price
+                closed_cost_total + (remaining_hours * new_price)
             )
 
-        meta = dict(session.metadata or {})
         if new_tier_meta:
             meta["pricing_tier"] = new_tier_meta
         else:
@@ -743,8 +820,10 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                 "to_tier": new_tier_meta["label"] if new_tier_meta else None,
                 "from_price": str(old_price),
                 "to_price": str(new_price),
+                "segment_minutes": float(seg_minutes),
+                "segment_cost": str(seg_cost),
                 "by": request.user.username,
-                "at": timezone.now().isoformat(),
+                "at": now_ts.isoformat(),
             }
         )
         meta["tier_changes"] = tier_changes

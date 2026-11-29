@@ -15,7 +15,7 @@ const AuditLogsView = () => {
             onClick={clearAuditLogs}
             className="px-4 py-2 border border-red-500/50 text-red-500 rounded-xl text-sm font-bold hover:bg-red-500 hover:text-white transition"
           >
-            <i className="fas fa-trash-alt mr-2"></i> {t('clear_all_logs')}
+            <i className="fas fa-trash-alt me-2"></i> {t('clear_all_logs')}
           </button>
         )}
       </div>

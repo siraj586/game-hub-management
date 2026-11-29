@@ -90,34 +90,88 @@ class Session(models.Model):
         total_ms = int((ref_time - self.start_time).total_seconds() * 1000)
         return max(0, total_ms - paused_ms)
 
-    def get_rental_cost(self, ref_time=None) -> Decimal:
-        strategy = self.pricing_strategy
-        if strategy == ResourceType.PRICING_FIXED:
-            amount = (
-                self.fixed_price
-                if self.fixed_price is not None
-                else self.resource_unit.resource_type.base_price
-            )
-            return Decimal(str(amount))
-        if strategy == ResourceType.PRICING_PER_GAME:
-            amount = (
-                self.fixed_price
-                if self.fixed_price is not None
-                else self.resource_unit.resource_type.base_price
-            )
-            return Decimal(str(amount))
+    def get_closed_billing_segments(self):
+        raw = (self.metadata or {}).get("billing_segments")
+        return list(raw) if isinstance(raw, list) else []
 
-        # For prepaid sessions, charge only for the purchased duration
+    def get_current_segment_active_ms(self, ref_time=None):
+        offset_ms = int((self.metadata or {}).get("segment_active_offset_ms") or 0)
+        return max(0, self.get_active_ms(ref_time) - offset_ms)
+
+    def get_current_segment_cost(self, ref_time=None) -> Decimal:
+        strategy = self.pricing_strategy
+        if strategy in (ResourceType.PRICING_FIXED, ResourceType.PRICING_PER_GAME):
+            amount = (
+                self.fixed_price
+                if self.fixed_price is not None
+                else self.resource_unit.resource_type.base_price
+            )
+            return Decimal(str(amount)).quantize(Decimal("0.01"))
+
+        seg_ms = self.get_current_segment_active_ms(ref_time)
+        seg_hours = Decimal(seg_ms) / Decimal(3600000)
+        return (seg_hours * self.effective_hourly_rate).quantize(Decimal("0.01"))
+
+    def get_billing_segments(self, ref_time=None):
+        closed = self.get_closed_billing_segments()
+        if not closed:
+            return []
+
+        ref_ts = ref_time or self.end_time or timezone.now()
+        cur_ms = self.get_current_segment_active_ms(ref_ts)
+        cur_minutes = (Decimal(cur_ms) / Decimal(60000)).quantize(Decimal("0.01"))
+        closed_cost = sum((Decimal(str(seg.get("cost", "0"))) for seg in closed), Decimal("0.00"))
+
+        if self.session_type == self.SESSION_PREPAID and self.prepaid_amount_usd is not None:
+            cur_cost = max(
+                Decimal("0.00"),
+                (Decimal(str(self.prepaid_amount_usd)) - closed_cost).quantize(Decimal("0.01")),
+            )
+        else:
+            cur_cost = self.get_current_segment_cost(ref_ts)
+
+        tier = (self.metadata or {}).get("pricing_tier")
+        started_at = (self.metadata or {}).get("current_segment_started_at") or self.start_time.isoformat()
+        current_segment = {
+            "station": self.resource_unit.code,
+            "deviceType": self.resource_unit.resource_type.code,
+            "deviceName": self.resource_unit.resource_type.name,
+            "pricingStrategy": self.pricing_strategy,
+            "pricingTier": tier.get("label") if isinstance(tier, dict) else None,
+            "startedAt": started_at,
+            "endedAt": self.end_time.isoformat() if self.end_time else None,
+            "durationMinutes": float(cur_minutes),
+            "hourlyRate": str(self.effective_hourly_rate.quantize(Decimal("0.01"))),
+            "cost": str(cur_cost),
+            "isCurrent": self.end_time is None,
+        }
+        return [*closed, current_segment]
+
+    def get_rental_cost(self, ref_time=None) -> Decimal:
+        closed_segments = self.get_closed_billing_segments()
+        closed_cost = sum(
+            (Decimal(str(seg.get("cost", "0"))) for seg in closed_segments),
+            Decimal("0.00"),
+        )
+
+        # For prepaid sessions, prepaid_amount_usd already stores the combined total across transfers
         if self.session_type == self.SESSION_PREPAID and self.prepaid_amount_usd is not None:
             return Decimal(str(self.prepaid_amount_usd)).quantize(Decimal("0.01"))
 
+        strategy = self.pricing_strategy
+        if strategy in (ResourceType.PRICING_FIXED, ResourceType.PRICING_PER_GAME):
+            return (closed_cost + self.get_current_segment_cost(ref_time)).quantize(Decimal("0.01"))
+
         if self.session_type == self.SESSION_PREPAID and self.duration_hours:
+            if closed_segments:
+                offset_ms = int((self.metadata or {}).get("segment_active_offset_ms") or 0)
+                consumed_hours = Decimal(offset_ms) / Decimal(3600000)
+                remaining_hours = max(Decimal("0"), Decimal(str(self.duration_hours)) - consumed_hours)
+                return (closed_cost + remaining_hours * self.effective_hourly_rate).quantize(Decimal("0.01"))
             prepaid_hours = Decimal(str(self.duration_hours))
             return (prepaid_hours * self.effective_hourly_rate).quantize(Decimal("0.01"))
 
-        active_ms = self.get_active_ms(ref_time)
-        active_hours = Decimal(active_ms) / Decimal(3600000)
-        return (active_hours * self.effective_hourly_rate).quantize(Decimal("0.01"))
+        return (closed_cost + self.get_current_segment_cost(ref_time)).quantize(Decimal("0.01"))
 
     def get_orders_cost(self) -> Decimal:
         return sum((order.total_price for order in self.orders.all()), Decimal("0.00"))
