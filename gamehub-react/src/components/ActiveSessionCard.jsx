@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import {
   formatDuration,
   formatRemaining,
+  formatSessionTitle,
   getActiveDurationMs,
   getDeviceColorTone,
   getDeviceTintStyle,
@@ -158,7 +159,9 @@ const ActiveSessionCard = ({ session, onOpenBuffet, onOpenExtend, onOpenTransfer
               )}
             </div>
             <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-              <p className="font-bold text-sm dark:text-gray-200 text-gray-700 truncate">{session.name}</p>
+              <p className="font-bold text-sm dark:text-gray-200 text-gray-700 truncate">
+                {formatSessionTitle(session, t)}
+              </p>
               {session.isPaused && (
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-yellow-400/20 text-yellow-600 dark:text-yellow-400 animate-pulse">{t('paused')}</span>
               )}
@@ -197,7 +200,10 @@ const ActiveSessionCard = ({ session, onOpenBuffet, onOpenExtend, onOpenTransfer
                 {session.orders.map(order => (
                   <div key={order.id} className="group relative flex items-center gap-1.5 px-2 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[10px] dark:text-amber-200 text-amber-700 animate-fade-in">
                     <i className="fas fa-coffee opacity-60"></i>
-                    <span className="font-medium whitespace-nowrap">{order.quantity > 1 ? `${order.quantity}x ` : ""}{order.item_name}</span>
+                    <span className="font-medium whitespace-nowrap">
+                      {order.quantity > 1 ? `${order.quantity}x ` : ""}{order.item_name}
+                      {order.note ? <span className="ms-1 opacity-75 font-normal">({order.note})</span> : null}
+                    </span>
                     <span className="opacity-60">${parseFloat(order.total_price).toFixed(2)}</span>
                     {canRemoveOrder && (
                       <button 

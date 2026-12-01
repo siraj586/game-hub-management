@@ -112,3 +112,26 @@ class ResourceViewSetTests(BaseAPITestCase):
             format="json",
         )
         self.assertEqual(invalid.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_owner_can_configure_and_infer_device_category(self):
+        self.authenticate('owner')
+        # Default inference for PC_TYPE -> PC
+        get_resp = self.client.get(f'{self.rt_url}{self.rt1.id}/')
+        self.assertEqual(get_resp.data["category"], "PC")
+
+        # Explicit update to CONSOLE
+        patch_resp = self.client.patch(
+            f'{self.rt_url}{self.rt1.id}/',
+            {"category": "CONSOLE"},
+            format="json",
+        )
+        self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_resp.data["category"], "CONSOLE")
+
+        # Invalid category rejected
+        bad_resp = self.client.patch(
+            f'{self.rt_url}{self.rt1.id}/',
+            {"category": "SPACESHIP"},
+            format="json",
+        )
+        self.assertEqual(bad_resp.status_code, status.HTTP_400_BAD_REQUEST)

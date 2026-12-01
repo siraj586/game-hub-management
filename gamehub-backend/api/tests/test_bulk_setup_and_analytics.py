@@ -131,6 +131,73 @@ class BulkSetupAndAnalyticsTests(BaseAPITestCase):
         self.assertEqual(yesterday_response.status_code, status.HTTP_200_OK)
         self.assertEqual(yesterday_response.data["completedRevenue"], 9.0)
 
+    def test_analytics_filters_by_source_and_single_day(self):
+        self.authenticate('owner')
+        rt = ResourceType.objects.create(name="PC", code="PC_SRC", prefix="PC", base_price=10.00)
+        ru = ResourceUnit.objects.create(resource_type=rt, code="PC-01")
+
+        target_day = business_today() - timedelta(days=2)
+        target_ts = timezone.now() - timedelta(days=2)
+
+        sess = Session.objects.create(
+            customer_name="Day Gamer",
+            resource_unit=ru,
+            original_payment_currency="USD",
+            original_payment_amount=Decimal("12.00"),
+            exchange_rate=Decimal("1"),
+        )
+        sess.end_time = target_ts
+        sess.final_cost = Decimal("12.00")
+        sess.save()
+
+        sale = Sale.objects.create(
+            user=self.owner,
+            total_price=Decimal("5.00"),
+            total_cost=Decimal("2.00"),
+            payment_currency="USD",
+            paid_amount=Decimal("5.00"),
+            exchange_rate=Decimal("1"),
+        )
+        Sale.objects.filter(pk=sale.pk).update(timestamp=target_ts)
+
+        # Single-day filter with all sources
+        all_resp = self.client.get(
+            self.analytics_url,
+            {"period": "day", "date": target_day.isoformat(), "source": "all"},
+        )
+        self.assertEqual(all_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(all_resp.data["source"], "all")
+        self.assertEqual(all_resp.data["completedRevenue"], 17.0)
+        self.assertEqual(len(all_resp.data["detail"]["sessions"]), 1)
+        self.assertEqual(len(all_resp.data["detail"]["sales"]), 1)
+
+        # Sessions-only filter
+        sess_resp = self.client.get(
+            self.analytics_url,
+            {"period": "day", "date": target_day.isoformat(), "source": "sessions"},
+        )
+        self.assertEqual(sess_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(sess_resp.data["source"], "sessions")
+        self.assertEqual(sess_resp.data["completedRevenue"], 12.0)
+        self.assertEqual(len(sess_resp.data["detail"]["sessions"]), 1)
+        self.assertEqual(len(sess_resp.data["detail"]["sales"]), 0)
+
+        # Sales-only filter
+        sale_resp = self.client.get(
+            self.analytics_url,
+            {"period": "day", "date": target_day.isoformat(), "source": "sales"},
+        )
+        self.assertEqual(sale_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(sale_resp.data["source"], "sales")
+        self.assertEqual(sale_resp.data["completedRevenue"], 5.0)
+        self.assertEqual(sale_resp.data["totalCost"], 2.0)
+        self.assertEqual(len(sale_resp.data["detail"]["sessions"]), 0)
+        self.assertEqual(len(sale_resp.data["detail"]["sales"]), 1)
+
+        # Invalid source returns 400
+        bad_resp = self.client.get(self.analytics_url, {"source": "invalid"})
+        self.assertEqual(bad_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
     def test_close_day_accepts_selected_date(self):
         self.grant_staff_permission(can_close_shift=True)
         self.authenticate('staff')

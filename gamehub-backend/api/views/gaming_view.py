@@ -1,5 +1,6 @@
-from datetime import timedelta
+from datetime import datetime, time as dt_time, timedelta
 from decimal import Decimal, InvalidOperation
+import uuid
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
@@ -38,6 +39,7 @@ from .permissions_view import (
     CanStartSession,
     IsOwner,
     PermissionByActionMixin,
+    has_staff_permission,
     is_owner_user,
 )
 
@@ -48,6 +50,7 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
     pagination_class = StandardResultsSetPagination
     permission_action_map = {
         "create": [CanStartSession],
+        "bulk_start": [CanStartSession],
         "pause": [CanPauseSession],
         "resume": [CanResumeSession],
         "toggle_pause": [CanPauseOrResumeSession],
@@ -262,6 +265,34 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
         )
         return Response({"hidden_count": hidden_count})
 
+    def _calendar_day_bounds(self, ref_dt=None):
+        now_local = timezone.localtime(ref_dt or timezone.now())
+        local_day = now_local.date()
+        tz = timezone.get_current_timezone()
+        day_start = timezone.make_aware(datetime.combine(local_day, dt_time.min), tz)
+        return day_start, day_start + timedelta(days=1), local_day
+
+    def _next_daily_numbers(self, ref_dt=None):
+        day_start, day_end, local_day = self._calendar_day_bounds(ref_dt)
+        today_sessions = list(
+            Session.objects.select_for_update()
+            .filter(start_time__gte=day_start, start_time__lt=day_end)
+            .only("id", "metadata")
+        )
+        max_daily = 0
+        max_group = 0
+        for s in today_sessions:
+            meta = s.metadata or {}
+            dnum = int(meta.get("daily_number") or 0)
+            if dnum > max_daily:
+                max_daily = dnum
+            gnum = int((meta.get("bulk_group") or {}).get("group_number") or 0)
+            if gnum > max_group:
+                max_group = gnum
+        next_daily = max(max_daily, len(today_sessions)) + 1
+        next_group = max_group + 1
+        return next_daily, next_group, local_day
+
     @transaction.atomic
     def create(self, request, *args, **kwargs):
         has_pricing_override = any(
@@ -279,8 +310,18 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
         data = serializer.validated_data
         provided_name = (data.get("name") or "").strip()
 
+        daily_number, _, local_day = self._next_daily_numbers()
+        meta = dict(data.get("metadata") or {})
+        meta["daily_number"] = daily_number
+        meta["daily_date"] = local_day.isoformat()
+        if not provided_name:
+            meta["auto_name_kind"] = "single"
+            customer_name = f"Session {daily_number}"
+        else:
+            customer_name = provided_name
+
         session = Session.objects.create(
-            customer_name=provided_name or "__TEMP__",
+            customer_name=customer_name,
             resource_unit=data["resource_unit"],
             session_type=data["sessionType"],
             custom_price_per_hour=data.get("pricePerHour"),
@@ -290,12 +331,8 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
             original_payment_amount=data.get("original_payment_amount"),
             duration_hours=data.get("durationHours"),
             planned_end_time=data.get("planned_end_time"),
-            metadata=data.get("metadata") or {},
+            metadata=meta,
         )
-
-        if not provided_name:
-            session.customer_name = f"Customer #{session.id}"
-            session.save(update_fields=["customer_name"])
 
         self._audit(
             AuditLog.ACTION_CREATE,
@@ -303,11 +340,125 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
             "Started session.",
             {
                 "session_id": session.id,
+                "daily_number": daily_number,
                 "resource_unit_id": session.resource_unit_id,
                 "session_type": session.session_type,
             },
         )
         return Response(self.get_serializer(session).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=["post"])
+    @transaction.atomic
+    def bulk_start(self, request):
+        has_pricing_override = any(
+            request.data.get(field) not in (None, "", 0, "0")
+            for field in ["pricePerHour", "fixedPrice"]
+        )
+        if has_pricing_override and not is_owner_user(request.user):
+            return Response(
+                {"error": "Only owners can override session pricing."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        raw_station_ids = request.data.get("stationIds")
+        if not isinstance(raw_station_ids, list) or not raw_station_ids:
+            return Response(
+                {"error": "Select at least one station to start."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        station_ids = []
+        seen = set()
+        for raw_code in raw_station_ids:
+            code = str(raw_code or "").strip()
+            if not code:
+                continue
+            if code in seen:
+                return Response(
+                    {"error": f"Duplicate station '{code}' in bulk start request."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            seen.add(code)
+            station_ids.append(code)
+
+        if not station_ids:
+            return Response(
+                {"error": "Select at least one station to start."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        shared_fields = {
+            key: value
+            for key, value in request.data.items()
+            if key not in ("stationIds", "stationId", "resourceUnitId")
+        }
+        next_daily, next_group, local_day = self._next_daily_numbers()
+        is_group = len(station_ids) > 1
+        group_id = uuid.uuid4().hex[:10] if is_group else None
+        created_sessions = []
+
+        for idx, station_code in enumerate(station_ids):
+            serializer = SessionCreateSerializer(
+                data={**shared_fields, "stationId": station_code}
+            )
+            serializer.is_valid(raise_exception=True)
+            data = serializer.validated_data
+            provided_name = (data.get("name") or "").strip()
+            daily_number = next_daily + idx
+            meta = dict(data.get("metadata") or {})
+            meta["daily_number"] = daily_number
+            meta["daily_date"] = local_day.isoformat()
+            if group_id:
+                meta["bulk_group"] = {
+                    "group_id": group_id,
+                    "group_number": next_group,
+                    "count": len(station_ids),
+                    "stations": station_ids,
+                }
+
+            if not provided_name:
+                if is_group:
+                    meta["auto_name_kind"] = "group"
+                    customer_name = f"Group Session {next_group}"
+                else:
+                    meta["auto_name_kind"] = "single"
+                    customer_name = f"Session {daily_number}"
+            else:
+                customer_name = provided_name
+
+            session = Session.objects.create(
+                customer_name=customer_name,
+                resource_unit=data["resource_unit"],
+                session_type=data["sessionType"],
+                custom_price_per_hour=data.get("pricePerHour"),
+                fixed_price=data.get("fixedPrice"),
+                prepaid_amount_usd=data.get("prepaid_amount_usd"),
+                original_payment_currency=data.get("original_payment_currency", "USD"),
+                original_payment_amount=data.get("original_payment_amount"),
+                duration_hours=data.get("durationHours"),
+                planned_end_time=data.get("planned_end_time"),
+                metadata=meta,
+            )
+
+            created_sessions.append(session)
+
+        self._audit(
+            AuditLog.ACTION_CREATE,
+            f"Bulk Start ({len(created_sessions)} stations)",
+            f"Started {len(created_sessions)} sessions together: {', '.join(station_ids)}.",
+            {
+                "group_id": group_id,
+                "station_ids": station_ids,
+                "session_ids": [s.id for s in created_sessions],
+            },
+        )
+        return Response(
+            {
+                "count": len(created_sessions),
+                "sessions": self.get_serializer(created_sessions, many=True).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
     @action(detail=True, methods=["post"])
     def pause(self, request, pk=None):
@@ -944,7 +1095,11 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
         inventory_item_id = request.data.get("inventoryItemId")
         item_name = request.data.get("name")
         unit_price = request.data.get("price")
+        raw_cost = request.data.get("costPrice", request.data.get("unitCost"))
+        price_currency = (request.data.get("priceCurrency") or BASE_CURRENCY).strip().upper()
+        note = str(request.data.get("note") or "").strip()[:200]
         inventory_item = None
+        is_custom = False
 
         if inventory_item_id:
             inventory_item = (
@@ -957,23 +1112,64 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                     {"error": "Inventory item not found."},
                     status=status.HTTP_404_NOT_FOUND,
                 )
-            if inventory_item.quantity_in_stock < quantity:
-                return Response(
-                    {"error": f"Insufficient stock for {inventory_item.name}."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            inventory_item.quantity_in_stock -= quantity
-            inventory_item.save(update_fields=["quantity_in_stock"])
+            if inventory_item.track_stock:
+                if inventory_item.quantity_in_stock < quantity:
+                    return Response(
+                        {"error": f"Insufficient stock for {inventory_item.name}."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                inventory_item.quantity_in_stock -= quantity
+                inventory_item.save(update_fields=["quantity_in_stock"])
             item_name = inventory_item.name
             unit_price = inventory_item.sale_price
             unit_cost = inventory_item.cost_price
         else:
-            if not is_owner_user(request.user):
+            is_custom = True
+            if not has_staff_permission(request.user, "can_add_custom_item"):
                 return Response(
-                    {"error": "Only owners can add custom-priced session orders."},
+                    {"error": "You do not have permission to add custom-priced session orders."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
-            unit_cost = Decimal("0.00")
+            item_name = str(item_name or "").strip()
+            if not item_name or unit_price in (None, ""):
+                return Response(
+                    {"error": "Missing item name or price."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            try:
+                unit_price = Decimal(str(unit_price))
+            except (InvalidOperation, ValueError):
+                return Response(
+                    {"error": "Price must be a valid amount."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if unit_price < 0:
+                return Response(
+                    {"error": "Price cannot be negative."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if raw_cost in (None, ""):
+                unit_cost = Decimal("0.00")
+            else:
+                try:
+                    unit_cost = Decimal(str(raw_cost))
+                except (InvalidOperation, ValueError):
+                    return Response(
+                        {"error": "Cost must be a valid amount."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                if unit_cost < 0:
+                    return Response(
+                        {"error": "Cost cannot be negative."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+            if price_currency != BASE_CURRENCY:
+                settings = get_currency_settings()
+                try:
+                    unit_price = convert_money(unit_price, price_currency, BASE_CURRENCY, settings=settings)
+                    unit_cost = convert_money(unit_cost, price_currency, BASE_CURRENCY, settings=settings)
+                except DjangoValidationError as exc:
+                    return Response({"error": exc.message}, status=status.HTTP_400_BAD_REQUEST)
 
         if not item_name or unit_price is None:
             return Response(
@@ -1002,20 +1198,36 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
             unit_price=unit_price,
             unit_cost=unit_cost,
             total_price=Decimal("0.00"),
+            note=note,
+        )
+        audit_desc = (
+            f"Added custom item '{item_name}' (${unit_price}) to session."
+            if is_custom
+            else "Added order to session."
         )
         self._audit(
             AuditLog.ACTION_CREATE,
             str(session),
-            "Added order to session.",
+            audit_desc,
             {
                 "session_id": session.id,
                 "order_id": order.id,
                 "inventory_item_id": inventory_item.id if inventory_item else None,
+                "name": item_name,
+                "is_custom": is_custom,
+                "note": note,
                 "quantity": quantity,
                 "unit_price": str(unit_price),
-                "stock_after": inventory_item.quantity_in_stock if inventory_item else None,
+                "unit_cost": str(unit_cost),
+                "track_stock": inventory_item.track_stock if inventory_item else False,
+                "stock_after": (
+                    inventory_item.quantity_in_stock
+                    if (inventory_item and inventory_item.track_stock)
+                    else None
+                ),
             },
         )
+        session = self.get_queryset().get(id=session.id)
         return Response(self.get_serializer(session).data)
 
     @action(detail=True, methods=["post"])
@@ -1042,9 +1254,10 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
             inventory_item = InventoryItem.objects.select_for_update().get(
                 id=order.inventory_item.id
             )
-            inventory_item.quantity_in_stock += order.quantity
-            inventory_item.save(update_fields=["quantity_in_stock"])
-            stock_after = inventory_item.quantity_in_stock
+            if inventory_item.track_stock:
+                inventory_item.quantity_in_stock += order.quantity
+                inventory_item.save(update_fields=["quantity_in_stock"])
+                stock_after = inventory_item.quantity_in_stock
 
         self._audit(
             AuditLog.ACTION_DELETE,
@@ -1059,6 +1272,7 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
             },
         )
         order.delete()
+        session = self.get_queryset().get(id=session.id)
         return Response(self.get_serializer(session).data)
 
     @action(detail=True, methods=["post"])
@@ -1173,8 +1387,9 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                 )
             if order.inventory_item:
                 item = InventoryItem.objects.select_for_update().get(id=order.inventory_item_id)
-                item.quantity_in_stock += order.quantity
-                item.save(update_fields=["quantity_in_stock"])
+                if item.track_stock:
+                    item.quantity_in_stock += order.quantity
+                    item.save(update_fields=["quantity_in_stock"])
             order.delete()
 
         for item in request.data.get("updateOrders", []):
@@ -1198,13 +1413,14 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                 inventory_item = InventoryItem.objects.select_for_update().get(
                     id=order.inventory_item_id
                 )
-                if diff > 0 and inventory_item.quantity_in_stock < diff:
-                    return Response(
-                        {"error": f"Insufficient stock for {inventory_item.name}."},
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
-                inventory_item.quantity_in_stock -= diff
-                inventory_item.save(update_fields=["quantity_in_stock"])
+                if inventory_item.track_stock:
+                    if diff > 0 and inventory_item.quantity_in_stock < diff:
+                        return Response(
+                            {"error": f"Insufficient stock for {inventory_item.name}."},
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    inventory_item.quantity_in_stock -= diff
+                    inventory_item.save(update_fields=["quantity_in_stock"])
             order.quantity = quantity
             order.save(update_fields=["quantity", "total_price"])
 
@@ -1225,13 +1441,14 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                     {"error": "Inventory item not found."},
                     status=status.HTTP_404_NOT_FOUND,
                 )
-            if inventory_item.quantity_in_stock < quantity:
-                return Response(
-                    {"error": f"Insufficient stock for {inventory_item.name}."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            inventory_item.quantity_in_stock -= quantity
-            inventory_item.save(update_fields=["quantity_in_stock"])
+            if inventory_item.track_stock:
+                if inventory_item.quantity_in_stock < quantity:
+                    return Response(
+                        {"error": f"Insufficient stock for {inventory_item.name}."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                inventory_item.quantity_in_stock -= quantity
+                inventory_item.save(update_fields=["quantity_in_stock"])
             SessionOrder.objects.create(
                 session=session,
                 inventory_item=inventory_item,
@@ -1240,6 +1457,7 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                 unit_price=inventory_item.sale_price,
                 unit_cost=inventory_item.cost_price,
                 total_price=Decimal("0.00"),
+                note=str(item.get("note") or "").strip()[:200],
             )
 
         session.refresh_from_db()

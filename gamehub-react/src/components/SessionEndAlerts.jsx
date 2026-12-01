@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { formatSessionTitle } from '../utils/helpers';
 import {
   findExpiredSessions,
   loadDismissedIds,
@@ -92,7 +93,7 @@ const SessionEndAlerts = () => {
           <div className="flex-1 min-w-0">
             <div className="font-black">{t('session_ended_alert_title')}</div>
             <div className="text-sm truncate">
-              {session.name} · {session.stationId}
+              {formatSessionTitle(session, t)} · {session.stationId}
             </div>
           </div>
           <button

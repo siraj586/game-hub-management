@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { useApp } from '../context/AppContext';
-import { formatDuration, getRevenueTrend } from '../utils/helpers';
+import {
+  formatDuration,
+  formatSessionCustomer,
+  formatSessionNumber,
+  getRevenueTrend,
+} from '../utils/helpers';
 import {
   BASE_CURRENCY,
   canManageCurrencySettings,
@@ -15,6 +20,12 @@ import {
 import StatCard from '../components/StatCard';
 import HarvestDayModal from '../components/HarvestDayModal';
 
+const shiftIsoDate = (isoDate, deltaDays) => {
+  const [y, m, d] = (isoDate || new Date().toISOString().slice(0, 10)).split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return dt.toISOString().slice(0, 10);
+};
+
 const AnalyticsPage = () => {
   const {
     sessions,
@@ -22,6 +33,7 @@ const AnalyticsPage = () => {
     analytics,
     permissions,
     currencySettings,
+    language,
     checkAutoEnd,
     saveCurrencySettings,
     showAlert,
@@ -32,6 +44,8 @@ const AnalyticsPage = () => {
   const [calculatorFrom, setCalculatorFrom] = useState(BASE_CURRENCY);
   const [calculatorTo, setCalculatorTo] = useState(BASE_CURRENCY);
   const [analyticsPeriod, setAnalyticsPeriod] = useState('today');
+  const [analyticsSource, setAnalyticsSource] = useState('all');
+  const [singleDay, setSingleDay] = useState(new Date().toISOString().slice(0, 10));
   const [rangeStart, setRangeStart] = useState(new Date().toISOString().slice(0, 10));
   const [rangeEnd, setRangeEnd] = useState(new Date().toISOString().slice(0, 10));
   const [selectedDetailDate, setSelectedDetailDate] = useState(new Date().toISOString().slice(0, 10));
@@ -54,8 +68,14 @@ const AnalyticsPage = () => {
   }, [currencySettings]);
 
   const fetchAnalytics = useCallback(async () => {
-    const params = { period: analyticsPeriod, detail_date: selectedDetailDate };
-    if (analyticsPeriod === 'custom') {
+    const params = {
+      period: analyticsPeriod,
+      source: analyticsSource,
+      detail_date: analyticsPeriod === 'day' ? singleDay : selectedDetailDate,
+    };
+    if (analyticsPeriod === 'day') {
+      params.date = singleDay;
+    } else if (analyticsPeriod === 'custom') {
       params.start = rangeStart;
       params.end = rangeEnd;
     }
@@ -68,7 +88,7 @@ const AnalyticsPage = () => {
     } catch {
       setFilteredAnalytics(analytics);
     }
-  }, [analyticsPeriod, rangeStart, rangeEnd, selectedDetailDate, analytics]);
+  }, [analyticsPeriod, analyticsSource, singleDay, rangeStart, rangeEnd, selectedDetailDate, analytics]);
 
   // fetchAnalytics only sets state after its request resolves.
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -238,6 +258,28 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
   };
 
   const toggleSession = (id) => setExpandedSessionId((prev) => (prev === id ? null : id));
+  const isRtl = language === 'ar';
+  const effectiveDetailTab =
+    analyticsSource === 'sales'
+      ? 'sales'
+      : analyticsSource === 'sessions'
+        ? 'sessions'
+        : detailTab;
+
+  const periodTabs = [
+    { id: 'today', label: t('today') },
+    { id: 'yesterday', label: t('yesterday') },
+    { id: 'day', label: t('specific_day') },
+    { id: 'this_week', label: t('this_week') },
+    { id: 'this_month', label: t('this_month') },
+    { id: 'custom', label: t('custom_range') },
+  ];
+
+  const sourceTabs = [
+    { id: 'all', icon: 'fa-layer-group', label: t('source_all') },
+    { id: 'sessions', icon: 'fa-gamepad', label: t('source_sessions') },
+    { id: 'sales', icon: 'fa-shopping-cart', label: t('source_sales') },
+  ];
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -272,52 +314,116 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
         )}
       </div>
 
-      {/* ── Period selector ── */}
-      <div className="rounded-xl p-3 sm:p-4 dark:bg-gray-800/80 bg-white border dark:border-gray-700 border-gray-200 shadow-sm">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="block">
-            <span className="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">
+      {/* ── Organized Period & Source Filter Bar ── */}
+      <div className="rounded-xl p-3 sm:p-4 dark:bg-gray-800/80 bg-white border dark:border-gray-700 border-gray-200 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Date Period Pills */}
+          <div className="space-y-1">
+            <span className="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
               {t('analytics_period')}
             </span>
-            <select
-              value={analyticsPeriod}
-              onChange={(e) => setAnalyticsPeriod(e.target.value)}
-              className="rounded-lg px-3 py-2 text-sm dark:bg-gray-900 bg-gray-50 border dark:border-gray-700 border-gray-200 dark:text-white text-gray-800 outline-none focus:ring-2 focus:ring-indigo-500"
-            >
-              <option value="today">{t('today')}</option>
-              <option value="yesterday">{t('yesterday')}</option>
-              <option value="this_week">{t('this_week')}</option>
-              <option value="this_month">{t('this_month')}</option>
-              <option value="custom">{t('custom_range')}</option>
-            </select>
-          </label>
-          {analyticsPeriod === 'custom' && (
-            <>
-              <label className="block">
-                <span className="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">
-                  {t('date_from')}
-                </span>
-                <input
-                  type="date"
-                  value={rangeStart}
-                  onChange={(e) => setRangeStart(e.target.value)}
-                  className="rounded-lg px-3 py-2 text-sm dark:bg-gray-900 bg-gray-50 border dark:border-gray-700 border-gray-200 dark:text-white text-gray-800 outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </label>
-              <label className="block">
-                <span className="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">
-                  {t('date_to')}
-                </span>
-                <input
-                  type="date"
-                  value={rangeEnd}
-                  onChange={(e) => setRangeEnd(e.target.value)}
-                  className="rounded-lg px-3 py-2 text-sm dark:bg-gray-900 bg-gray-50 border dark:border-gray-700 border-gray-200 dark:text-white text-gray-800 outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </label>
-            </>
-          )}
+            <div className="flex flex-wrap gap-1.5">
+              {periodTabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setAnalyticsPeriod(tab.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition border ${
+                    analyticsPeriod === tab.id
+                      ? 'bg-indigo-500 text-white border-indigo-500 shadow-sm'
+                      : 'dark:bg-gray-900 bg-gray-50 dark:border-gray-700 border-gray-200 dark:text-gray-300 text-gray-600 hover:border-indigo-400'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Source Filter Pills (All / Sessions / Sales) */}
+          <div className="space-y-1">
+            <span className="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+              {t('analytics_source')}
+            </span>
+            <div className="inline-flex rounded-xl p-1 dark:bg-gray-900 bg-gray-100 border dark:border-gray-700 border-gray-200">
+              {sourceTabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setAnalyticsSource(tab.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition flex items-center gap-1.5 ${
+                    analyticsSource === tab.id
+                      ? 'bg-emerald-500 text-white shadow-sm'
+                      : 'dark:text-gray-400 text-gray-600 hover:text-gray-800 dark:hover:text-gray-200'
+                  }`}
+                >
+                  <i className={`fas ${tab.icon}`} />
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
+
+        {/* Specific Single Day Navigation (day by day) */}
+        {analyticsPeriod === 'day' && (
+          <div className="pt-2 border-t border-gray-100 dark:border-gray-700/70 flex flex-wrap items-end gap-2">
+            <button
+              type="button"
+              onClick={() => setSingleDay((prev) => shiftIsoDate(prev, -1))}
+              className="px-3 py-2 rounded-lg border dark:border-gray-700 border-gray-200 dark:bg-gray-900 bg-gray-50 dark:text-gray-200 text-gray-700 hover:border-indigo-400 transition text-sm font-bold"
+              title={t('yesterday')}
+            >
+              <i className={`fas ${isRtl ? 'fa-chevron-right' : 'fa-chevron-left'}`} />
+            </button>
+            <label className="block">
+              <span className="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">
+                {t('select_day')}
+              </span>
+              <input
+                type="date"
+                value={singleDay}
+                onChange={(e) => setSingleDay(e.target.value)}
+                className="rounded-lg px-3 py-2 text-sm dark:bg-gray-900 bg-gray-50 border dark:border-gray-700 border-gray-200 dark:text-white text-gray-800 outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => setSingleDay((prev) => shiftIsoDate(prev, 1))}
+              className="px-3 py-2 rounded-lg border dark:border-gray-700 border-gray-200 dark:bg-gray-900 bg-gray-50 dark:text-gray-200 text-gray-700 hover:border-indigo-400 transition text-sm font-bold"
+            >
+              <i className={`fas ${isRtl ? 'fa-chevron-left' : 'fa-chevron-right'}`} />
+            </button>
+          </div>
+        )}
+
+        {/* Custom Range Picker */}
+        {analyticsPeriod === 'custom' && (
+          <div className="pt-2 border-t border-gray-100 dark:border-gray-700/70 flex flex-wrap items-end gap-3">
+            <label className="block">
+              <span className="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">
+                {t('date_from')}
+              </span>
+              <input
+                type="date"
+                value={rangeStart}
+                onChange={(e) => setRangeStart(e.target.value)}
+                className="rounded-lg px-3 py-2 text-sm dark:bg-gray-900 bg-gray-50 border dark:border-gray-700 border-gray-200 dark:text-white text-gray-800 outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </label>
+            <label className="block">
+              <span className="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">
+                {t('date_to')}
+              </span>
+              <input
+                type="date"
+                value={rangeEnd}
+                onChange={(e) => setRangeEnd(e.target.value)}
+                className="rounded-lg px-3 py-2 text-sm dark:bg-gray-900 bg-gray-50 border dark:border-gray-700 border-gray-200 dark:text-white text-gray-800 outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </label>
+          </div>
+        )}
       </div>
 
       {/* ── KPI stat cards ── */}
@@ -493,44 +599,50 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
 
           {/* Tab bar */}
           <div className="flex rounded-lg overflow-hidden border dark:border-gray-700 border-gray-200 text-xs font-black uppercase tracking-widest">
-            <button
-              type="button"
-              onClick={() => setDetailTab('sessions')}
-              className={`flex-1 py-2.5 flex items-center justify-center gap-1.5 transition ${
-                detailTab === 'sessions'
-                  ? 'bg-indigo-500 text-white'
-                  : 'dark:bg-gray-900 bg-gray-50 dark:text-gray-400 text-gray-500 hover:dark:bg-gray-800 hover:bg-gray-100'
-              }`}
-            >
-              <i className="fas fa-gamepad" />
-              {t('sessions')}
-              <span className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
-                detailTab === 'sessions' ? 'bg-white/20 text-white' : 'dark:bg-gray-700 bg-gray-200 dark:text-gray-300 text-gray-600'
-              }`}>
-                {detailSessions.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setDetailTab('sales')}
-              className={`flex-1 py-2.5 flex items-center justify-center gap-1.5 transition border-l dark:border-gray-700 border-gray-200 ${
-                detailTab === 'sales'
-                  ? 'bg-indigo-500 text-white'
-                  : 'dark:bg-gray-900 bg-gray-50 dark:text-gray-400 text-gray-500 hover:dark:bg-gray-800 hover:bg-gray-100'
-              }`}
-            >
-              <i className="fas fa-shopping-cart" />
-              {t('sales')}
-              <span className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
-                detailTab === 'sales' ? 'bg-white/20 text-white' : 'dark:bg-gray-700 bg-gray-200 dark:text-gray-300 text-gray-600'
-              }`}>
-                {detailSales.length}
-              </span>
-            </button>
+            {analyticsSource !== 'sales' && (
+              <button
+                type="button"
+                onClick={() => setDetailTab('sessions')}
+                className={`flex-1 py-2.5 flex items-center justify-center gap-1.5 transition ${
+                  effectiveDetailTab === 'sessions'
+                    ? 'bg-indigo-500 text-white'
+                    : 'dark:bg-gray-900 bg-gray-50 dark:text-gray-400 text-gray-500 hover:dark:bg-gray-800 hover:bg-gray-100'
+                }`}
+              >
+                <i className="fas fa-gamepad" />
+                {t('sessions')}
+                <span className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
+                  effectiveDetailTab === 'sessions' ? 'bg-white/20 text-white' : 'dark:bg-gray-700 bg-gray-200 dark:text-gray-300 text-gray-600'
+                }`}>
+                  {detailSessions.length}
+                </span>
+              </button>
+            )}
+            {analyticsSource !== 'sessions' && (
+              <button
+                type="button"
+                onClick={() => setDetailTab('sales')}
+                className={`flex-1 py-2.5 flex items-center justify-center gap-1.5 transition ${
+                  analyticsSource === 'all' ? 'border-s dark:border-gray-700 border-gray-200' : ''
+                } ${
+                  effectiveDetailTab === 'sales'
+                    ? 'bg-indigo-500 text-white'
+                    : 'dark:bg-gray-900 bg-gray-50 dark:text-gray-400 text-gray-500 hover:dark:bg-gray-800 hover:bg-gray-100'
+                }`}
+              >
+                <i className="fas fa-shopping-cart" />
+                {t('sales')}
+                <span className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
+                  effectiveDetailTab === 'sales' ? 'bg-white/20 text-white' : 'dark:bg-gray-700 bg-gray-200 dark:text-gray-300 text-gray-600'
+                }`}>
+                  {detailSales.length}
+                </span>
+              </button>
+            )}
           </div>
 
           {/* Sessions tab */}
-          {detailTab === 'sessions' && (
+          {effectiveDetailTab === 'sessions' && (
             <div className="overflow-x-auto rounded-lg border dark:border-gray-700 border-gray-200">
               {detailSessions.length === 0 ? (
                 <div className="py-10 text-center text-sm text-gray-500">
@@ -565,7 +677,7 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
                           >
                             <td className="px-3 py-2.5">
                               <div className="font-bold dark:text-white text-gray-800">
-                                #{session.id} {session.name}
+                                {formatSessionNumber(session)} {formatSessionCustomer(session, t)}
                               </div>
                               <div className="text-gray-400 mt-0.5 sm:hidden">{session.stationId}</div>
                               <div className="text-gray-400 mt-0.5">
@@ -653,6 +765,7 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
                                         >
                                           <span className="dark:text-gray-300 text-gray-700">
                                             {order.quantity}× {order.name}
+                                            {order.note ? <span className="text-gray-400 ms-1">({order.note})</span> : null}
                                           </span>
                                           <span className="font-bold text-emerald-500">
                                             {formatUsd(order.totalPrice)}
@@ -675,7 +788,7 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
           )}
 
           {/* Sales tab */}
-          {detailTab === 'sales' && (
+          {effectiveDetailTab === 'sales' && (
             <div className="overflow-x-auto rounded-lg border dark:border-gray-700 border-gray-200">
               {detailSales.length === 0 ? (
                 <div className="py-10 text-center text-sm text-gray-500">
@@ -705,8 +818,10 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
                         <td className="px-3 py-2.5 dark:text-gray-300 text-gray-600 hidden sm:table-cell">
                           {sale.username}
                         </td>
-                        <td className="px-3 py-2.5 max-w-[180px] dark:text-gray-300 text-gray-700 truncate">
-                          {(sale.items || []).map((item) => `${item.quantity}× ${item.name}`).join(', ') || '—'}
+                        <td className="px-3 py-2.5 max-w-[200px] dark:text-gray-300 text-gray-700 truncate">
+                          {(sale.items || [])
+                            .map((item) => `${item.quantity}× ${item.name}${item.note ? ` (${item.note})` : ''}`)
+                            .join(', ') || '—'}
                         </td>
                         <td className="px-3 py-2.5 text-right">
                           <div className="font-bold text-emerald-500">{formatUsd(sale.totalPrice)}</div>

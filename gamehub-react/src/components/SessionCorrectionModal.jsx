@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { isItemAvailable, isItemTracked } from '../utils/cafe';
 
 const toLocalInput = (value) => {
   if (!value) return '';
@@ -26,7 +27,7 @@ const SessionCorrectionModal = ({ session, onClose }) => {
 
   if (!session) return null;
 
-  const activeItems = cafeItems.filter(item => item.isActive !== false && item.stock > 0);
+  const activeItems = cafeItems.filter((item) => isItemAvailable(item));
 
   const toggleRemoveOrder = (orderId) => {
     setRemoveOrderIds(prev =>
@@ -184,7 +185,9 @@ const SessionCorrectionModal = ({ session, onClose }) => {
                 className="w-full px-3 py-2 rounded-lg border dark:bg-gray-900 dark:border-gray-700 dark:text-white">
                 <option value="">No item</option>
                 {activeItems.map(item => (
-                  <option key={item.id} value={item.id}>{item.name} ({item.stock} stock)</option>
+                  <option key={item.id} value={item.id}>
+                    {item.name} ({isItemTracked(item) ? `${item.stock} stock` : t('open_stock_short')})
+                  </option>
                 ))}
               </select>
             </label>

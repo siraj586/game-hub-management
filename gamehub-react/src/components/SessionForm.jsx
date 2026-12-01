@@ -20,8 +20,19 @@ const getDeviceStations = (activeDevice) => {
 };
 
 const SessionForm = () => {
-  const { devices, addSession, isStationActive, permissions, currencySettings, showAlert, t } = useApp();
+  const {
+    devices,
+    addSession,
+    bulkStartSessions,
+    isStationActive,
+    permissions,
+    currencySettings,
+    showAlert,
+    t,
+  } = useApp();
   const [name, setName] = useState('');
+  const [bulkMode, setBulkMode] = useState(false);
+  const [selectedBulkStations, setSelectedBulkStations] = useState([]);
 
   const canStartSession = hasPermission(permissions, 'can_start_session');
   const [deviceType, setDeviceType] = useState('');
@@ -41,6 +52,10 @@ const SessionForm = () => {
   const pricePerHour = activePrice;
   const fixedPrice = activePrice;
   const stations = getDeviceStations(activeDevice);
+  const availableStations = stations.filter(st => !st.isStopped && !isStationActive(st.code));
+  const validBulkStations = selectedBulkStations.filter(code =>
+    availableStations.some(st => st.code === code),
+  );
   const selectedStation = stations.find(station => station.code === stationId)
     || stations.find(station => !station.isStopped && !isStationActive(station.code))
     || stations[0];
@@ -64,27 +79,56 @@ const SessionForm = () => {
     );
   }
 
+  const toggleBulkStation = (code) => {
+    setSelectedBulkStations((prev) =>
+      prev.includes(code) ? prev.filter((item) => item !== code) : [...prev, code],
+    );
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!canStartSession) return;
-    if (!selectedDeviceType || !selectedStationId) { await showAlert(t('select_device_station')); return; }
-    if (selectedStation?.isStopped) { await showAlert(`${t('station')} ${selectedStationId} is stopped.`); return; }
 
     if (strategy === 'HOURLY' && pricePerHour < 0) { await showAlert(t('price_must_be_positive')); return; }
     if (strategy !== 'HOURLY' && fixedPrice < 0) { await showAlert(t('price_must_be_positive')); return; }
     if (strategy === 'HOURLY' && sessionType === 'PRE' && durationHours <= 0) { await showAlert(t('duration_must_be_positive')); return; }
     if (strategy === 'HOURLY' && sessionType === 'PRE' && prepaidAmount && Number(prepaidAmount) <= 0) { await showAlert(t('price_must_be_positive')); return; }
-    if (isStationActive(selectedStationId)) { await showAlert(`${t('station')} ${selectedStationId} ${t('is_already_occupied')}`); return; }
 
-    addSession({
+    const commonPayload = {
       name: name.trim(),
       deviceType: selectedDeviceType,
-      stationId: selectedStationId,
       sessionType: strategy === 'HOURLY' ? sessionType : 'POST',
       pricingTierId: selectedTier?.id || null,
       paymentCurrency: selectedPaymentCurrency,
       prepaidAmount: (strategy === 'HOURLY' && sessionType === 'PRE' && prepaidAmount) ? parseFloat(prepaidAmount) : null,
       durationHours: (strategy === 'HOURLY' && sessionType === 'PRE') ? parseFloat(durationHours) : null,
+    };
+
+    if (bulkMode) {
+      if (validBulkStations.length === 0) {
+        await showAlert(t('select_at_least_one_station'));
+        return;
+      }
+      const ok = await bulkStartSessions({
+        ...commonPayload,
+        stationIds: validBulkStations,
+      });
+      if (ok) {
+        setName('');
+        setPrepaidAmount('');
+        setSelectedTierId('');
+        setSelectedBulkStations([]);
+      }
+      return;
+    }
+
+    if (!selectedDeviceType || !selectedStationId) { await showAlert(t('select_device_station')); return; }
+    if (selectedStation?.isStopped) { await showAlert(`${t('station')} ${selectedStationId} is stopped.`); return; }
+    if (isStationActive(selectedStationId)) { await showAlert(`${t('station')} ${selectedStationId} ${t('is_already_occupied')}`); return; }
+
+    await addSession({
+      ...commonPayload,
+      stationId: selectedStationId,
     });
     setName('');
     setPrepaidAmount('');
@@ -93,8 +137,38 @@ const SessionForm = () => {
 
   return (
     <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+      {/* Single vs Bulk Start Mode Switch */}
+      <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl dark:bg-gray-900/70 bg-gray-100 border dark:border-gray-700 border-gray-200">
+        <button
+          type="button"
+          onClick={() => setBulkMode(false)}
+          className={`py-2 rounded-lg text-xs font-extrabold transition flex items-center justify-center gap-1.5 ${
+            !bulkMode
+              ? 'bg-white dark:bg-gray-700 text-rose-500 shadow-sm'
+              : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+          }`}
+        >
+          <i className="fas fa-play" />
+          {t('single_session_mode')}
+        </button>
+        <button
+          type="button"
+          onClick={() => setBulkMode(true)}
+          className={`py-2 rounded-lg text-xs font-extrabold transition flex items-center justify-center gap-1.5 ${
+            bulkMode
+              ? 'bg-white dark:bg-gray-700 text-indigo-500 shadow-sm'
+              : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+          }`}
+        >
+          <i className="fas fa-layer-group" />
+          {t('bulk_session_mode')}
+        </button>
+      </div>
+
       <div>
-        <label className="block text-sm font-medium dark:text-gray-300 text-gray-700">{t('customer_name')}</label>
+        <label className="block text-sm font-medium dark:text-gray-300 text-gray-700">
+          {bulkMode ? t('group_customer_name') : t('customer_name')}
+        </label>
         <input
           type="text"
           value={name}
@@ -104,7 +178,7 @@ const SessionForm = () => {
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-3 rounded-2xl border p-3 transition-colors dark:border-gray-600 border-gray-300">
+      <div className={`grid ${bulkMode ? 'grid-cols-1' : 'grid-cols-2'} gap-3 rounded-2xl border p-3 transition-colors dark:border-gray-600 border-gray-300`}>
         <div>
           <label className="block text-sm font-medium dark:text-gray-300 text-gray-700">{t('device_type')}</label>
           <select
@@ -113,26 +187,79 @@ const SessionForm = () => {
               setDeviceType(e.target.value);
               setStationId('');
               setSelectedTierId('');
+              setSelectedBulkStations([]);
             }}
             className="mt-1 w-full px-3 py-2 rounded-xl border focus:ring-rose-500 dark:bg-gray-700 bg-white dark:border-gray-600 border-gray-300 dark:text-white"
           >
             {devices.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
         </div>
-        <div>
-          <label className="block text-sm font-medium dark:text-gray-300 text-gray-700">{t('station')}</label>
-          <select
-            value={selectedStationId}
-            onChange={e => setStationId(e.target.value)}
-            className={`mt-1 w-full px-3 py-2 rounded-xl border focus:ring-rose-500 dark:bg-gray-700 bg-white dark:border-gray-600 dark:text-white ${isStationActive(selectedStationId) ? 'border-red-500' : 'border-gray-300'}`}
-          >
-            {stations.map(st => (
-              <option key={st.code} value={st.code} disabled={st.isStopped || isStationActive(st.code)}>
-                {st.code} {st.isStopped ? '[Stopped]' : isStationActive(st.code) ? `[${t('active')}]` : ''}
-              </option>
-            ))}
-          </select>
-        </div>
+        {!bulkMode ? (
+          <div>
+            <label className="block text-sm font-medium dark:text-gray-300 text-gray-700">{t('station')}</label>
+            <select
+              value={selectedStationId}
+              onChange={e => setStationId(e.target.value)}
+              className={`mt-1 w-full px-3 py-2 rounded-xl border focus:ring-rose-500 dark:bg-gray-700 bg-white dark:border-gray-600 dark:text-white ${isStationActive(selectedStationId) ? 'border-red-500' : 'border-gray-300'}`}
+            >
+              {stations.map(st => (
+                <option key={st.code} value={st.code} disabled={st.isStopped || isStationActive(st.code)}>
+                  {st.code} {st.isStopped ? '[Stopped]' : isStationActive(st.code) ? `[${t('active')}]` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <label className="text-xs font-bold dark:text-gray-300 text-gray-700">
+                {t('select_stations')} ({validBulkStations.length}/{availableStations.length})
+              </label>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedBulkStations(availableStations.map((st) => st.code))}
+                  disabled={availableStations.length === 0}
+                  className="px-2 py-1 rounded-lg text-[11px] font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-500/20 disabled:opacity-40 transition"
+                >
+                  {t('select_all_available')}
+                </button>
+                {validBulkStations.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedBulkStations([])}
+                    className="px-2 py-1 rounded-lg text-[11px] font-bold bg-gray-200/70 dark:bg-gray-700 text-gray-600 dark:text-gray-300 transition"
+                  >
+                    {t('clear_selection')}
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {stations.map((st) => {
+                const disabled = st.isStopped || isStationActive(st.code);
+                const selected = validBulkStations.includes(st.code);
+                return (
+                  <button
+                    key={st.code}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => toggleBulkStation(st.code)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold border transition ${
+                      disabled
+                        ? 'opacity-40 cursor-not-allowed dark:bg-gray-800 bg-gray-100 dark:border-gray-700 border-gray-200 dark:text-gray-500 text-gray-400 line-through'
+                        : selected
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                          : 'dark:bg-gray-700/60 bg-white dark:border-gray-600 border-gray-300 dark:text-gray-200 text-gray-700 hover:border-indigo-400'
+                    }`}
+                  >
+                    {st.code}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {pricingTiers.length > 0 && (
@@ -263,10 +390,17 @@ const SessionForm = () => {
 
       <button
         type="submit"
-        disabled={!canStartSession}
-        className="w-full py-3 rounded-xl bg-gradient-to-r from-rose-600 to-rose-500 text-white font-bold flex items-center justify-center gap-2 hover:shadow-lg transition transform active:scale-95"
+        disabled={!canStartSession || (bulkMode && validBulkStations.length === 0)}
+        className={`w-full py-3 rounded-xl text-white font-bold flex items-center justify-center gap-2 hover:shadow-lg transition transform active:scale-95 disabled:opacity-50 ${
+          bulkMode
+            ? 'bg-gradient-to-r from-indigo-600 to-indigo-500'
+            : 'bg-gradient-to-r from-rose-600 to-rose-500'
+        }`}
       >
-        <i className="fas fa-bolt"></i> {t('start_session')}
+        <i className={`fas ${bulkMode ? 'fa-layer-group' : 'fa-bolt'}`}></i>{' '}
+        {bulkMode
+          ? t('start_n_sessions').replace('{count}', validBulkStations.length)
+          : t('start_session')}
       </button>
       <div className="mt-4 pt-3 text-xs flex justify-between dark:text-gray-400 text-gray-500">
         <span><i className="fas fa-info-circle"></i> {t('strategy')}: {strategy}</span>

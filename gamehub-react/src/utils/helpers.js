@@ -16,6 +16,42 @@ export const formatRemaining = (ms) => {
 
 export const formatMoney = (value) => `$${Number(value || 0).toFixed(2)} USD`;
 
+export const formatSessionNumber = (session) => {
+  if (!session) return '';
+  const num = session.dailyNumber ?? session.metadata?.daily_number;
+  if (num !== null && num !== undefined) return `#${num}`;
+  return `#${String(session.id ?? '').slice(-5)}`;
+};
+
+export const formatSessionCustomer = (session, t) => {
+  if (!session) return '';
+  const num = session.dailyNumber ?? session.metadata?.daily_number;
+  const autoKind = session.autoNameKind ?? session.metadata?.auto_name_kind;
+  const groupNum = session.groupNumber ?? session.metadata?.bulk_group?.group_number;
+  const sessionWord = t ? t('session_label_prefix') : 'Session';
+  const groupWord = t ? t('group_session_label') : 'Group Session';
+
+  if (autoKind === 'group' && groupNum) {
+    return `${groupWord} ${groupNum}`;
+  }
+  if (autoKind === 'single' && num) {
+    return `${sessionWord} ${num}`;
+  }
+  return session.name || (num ? `${sessionWord} ${num}` : '');
+};
+
+export const formatSessionTitle = (session, t) => {
+  if (!session) return '';
+  const num = session.dailyNumber ?? session.metadata?.daily_number;
+  const autoKind = session.autoNameKind ?? session.metadata?.auto_name_kind;
+  const sessionWord = t ? t('session_label_prefix') : 'Session';
+  const customer = formatSessionCustomer(session, t);
+
+  if (!num) return customer;
+  if (autoKind === 'single') return `${sessionWord} ${num}`;
+  return `${sessionWord} ${num} - ${customer}`;
+};
+
 export const escapeHtml = (str) => {
   if (!str) return '';
   return str.replace(/[&<>]/g, (m) => {

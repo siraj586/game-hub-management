@@ -1,6 +1,13 @@
 import { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { formatDuration, formatMoney, formatOrderSummary } from '../utils/helpers';
+import {
+  formatDuration,
+  formatMoney,
+  formatOrderSummary,
+  formatSessionCustomer,
+  formatSessionNumber,
+  formatSessionTitle,
+} from '../utils/helpers';
 import SessionCorrectionModal from './SessionCorrectionModal';
 
 const SessionHistory = ({ onViewReceipt }) => {
@@ -70,8 +77,8 @@ const SessionHistory = ({ onViewReceipt }) => {
               ) : (
                 endedSessions.slice().reverse().map(session => (
                   <tr key={session.id} className="border-b dark:border-gray-700 hover:dark:bg-gray-700/40 border-gray-200 hover:bg-gray-50">
-                    <td className="px-4 py-2 font-mono text-xs">#{session.id.toString().slice(-5)}</td>
-                    <td className="px-4 py-2 font-medium dark:text-white text-gray-800">{session.name}</td>
+                    <td className="px-4 py-2 font-mono text-xs font-bold">{formatSessionNumber(session)}</td>
+                    <td className="px-4 py-2 font-medium dark:text-white text-gray-800">{formatSessionCustomer(session, t)}</td>
                     <td className="px-4 py-2 dark:text-gray-300 text-gray-700">
                       <div>
                         {session.stationId} <span className="text-xs opacity-70">({session.deviceType})</span>
@@ -150,7 +157,7 @@ const SessionHistory = ({ onViewReceipt }) => {
           <div role="dialog" aria-modal="true" className="w-full max-w-md rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-2xl p-5 space-y-3">
             <h2 className="text-lg font-black dark:text-white text-gray-900">{t('hide_session_title')}</h2>
             <p className="text-sm dark:text-gray-300 text-gray-600">
-              {hidingSession.name} · {hidingSession.stationId}
+              {formatSessionTitle(hidingSession, t)} · {hidingSession.stationId}
             </p>
             <p className="text-xs dark:text-gray-400 text-gray-500">{t('hide_session_hint')}</p>
             <label className="block">

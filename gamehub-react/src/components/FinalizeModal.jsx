@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { useApp } from '../context/AppContext';
-import { formatDuration } from '../utils/helpers';
+import { formatDuration, formatSessionCustomer, formatSessionNumber } from '../utils/helpers';
 import { hasPermission } from '../utils/permissions';
 
 const FinalizeModal = ({ sessionId, onClose }) => {
@@ -83,13 +83,13 @@ const FinalizeModal = ({ sessionId, onClose }) => {
               <i className="fas fa-gamepad text-3xl text-rose-500 mb-1"></i>
               <h2 className="text-xl font-black uppercase tracking-widest text-gray-900">{systemName}</h2>
               <p className="text-[10px] opacity-70 text-gray-700">
-                ID: #{session.id.toString().slice(-5)} •{' '}
+                ID: {formatSessionNumber(session)} •{' '}
                 {session.endTime ? new Date(session.endTime).toLocaleString() : new Date().toLocaleString()}
               </p>
             </div>
 
             <div className="py-2 text-[11px] text-gray-800">
-              <div className="receipt-item"><span>CUSTOMER:</span><span>{session.name}</span></div>
+              <div className="receipt-item"><span>CUSTOMER:</span><span>{formatSessionCustomer(session, t)}</span></div>
               <div className="receipt-item"><span>STATION:</span><span>{session.stationId}{session.pricingTier?.label ? ` (${session.pricingTier.label})` : ''}</span></div>
               <div className="receipt-item"><span>CASHIER:</span><span>{currentUser?.username || '-'}</span></div>
               <div className="receipt-item"><span>PAYMENT:</span><span>Cash</span></div>

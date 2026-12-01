@@ -27,6 +27,7 @@ const deviceSnapshot = (deviceList) =>
     pricing_strategy: device.pricing_strategy || 'HOURLY',
     base_price: Number(device.base_price || 0),
     color: device.color || '',
+    category: device.category || 'OTHER',
     pricing_tiers: (device.pricing_tiers || []).map(tier => ({
       id: (tier.id || '').trim(),
       label: (tier.label || '').trim(),
@@ -148,7 +149,7 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
     const newIndex = tempDevices.length;
     setTempDevices(prev => [
       ...prev,
-      { id: newId, name: t('new_device'), prefix: 'ND-', count: 1, stations: [], pricing_strategy: 'HOURLY', base_price: 5.00 },
+      { id: newId, name: t('new_device'), prefix: 'ND-', count: 1, stations: [], pricing_strategy: 'HOURLY', base_price: 5.00, color: '', category: 'OTHER', pricing_tiers: [] },
     ]);
     setExpandedDevice(newIndex);
   };
@@ -507,13 +508,16 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
                                     : undefined
                                 }
                               >
-                                <i className="fas fa-desktop" />
+                                <i className={`fas ${d.category === 'CONSOLE' ? 'fa-gamepad' : d.category === 'TABLE' ? 'fa-bowling-ball' : d.category === 'PC' ? 'fa-desktop' : 'fa-cube'}`} />
                               </span>
                               <div className="flex-1 min-w-0">
                                 <p className="font-extrabold text-gray-800 dark:text-white text-sm truncate">
                                   {d.name || t('device_type_fallback')}
                                 </p>
                                 <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
+                                    {t(`cat_${d.category || 'OTHER'}`)}
+                                  </span>
                                   <span className="text-[10px] font-mono text-gray-400">{d.id || '—'}</span>
                                   <span className="text-gray-300 dark:text-gray-600">·</span>
                                   <span className="text-[10px] text-gray-400">{d.count} {t('stations')}</span>
@@ -559,7 +563,19 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
                                   <p className="text-[11px] font-extrabold uppercase tracking-wider text-gray-400 mb-3">
                                     {t('display_name')} & ID
                                   </p>
-                                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                                    <FieldGroup label={t('device_category')} col="col-span-2 sm:col-span-2">
+                                      <select
+                                        value={d.category || 'OTHER'}
+                                        onChange={e => updateDevice(index, 'category', e.target.value)}
+                                        className={inputClass}
+                                      >
+                                        <option value="PC">{t('cat_PC')}</option>
+                                        <option value="CONSOLE">{t('cat_CONSOLE')}</option>
+                                        <option value="TABLE">{t('cat_TABLE')}</option>
+                                        <option value="OTHER">{t('cat_OTHER')}</option>
+                                      </select>
+                                    </FieldGroup>
                                     <FieldGroup label="ID" col="">
                                       <input
                                         type="text"
@@ -569,7 +585,7 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
                                         placeholder="PS5"
                                       />
                                     </FieldGroup>
-                                    <FieldGroup label={t('display_name')} col="sm:col-span-2">
+                                    <FieldGroup label={t('display_name')} col="col-span-2 sm:col-span-1">
                                       <input
                                         type="text"
                                         value={d.name}

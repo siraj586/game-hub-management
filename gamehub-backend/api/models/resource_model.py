@@ -17,6 +17,39 @@ ALLOWED_DEVICE_COLORS = (
     "teal",
 )
 
+DEVICE_CATEGORY_PC = "PC"
+DEVICE_CATEGORY_CONSOLE = "CONSOLE"
+DEVICE_CATEGORY_TABLE = "TABLE"
+DEVICE_CATEGORY_OTHER = "OTHER"
+ALLOWED_DEVICE_CATEGORIES = (
+    DEVICE_CATEGORY_PC,
+    DEVICE_CATEGORY_CONSOLE,
+    DEVICE_CATEGORY_TABLE,
+    DEVICE_CATEGORY_OTHER,
+)
+
+
+def normalize_device_category(value):
+    cat = str(value or "").strip().upper()
+    if not cat:
+        return ""
+    if cat not in ALLOWED_DEVICE_CATEGORIES:
+        raise ValidationError(
+            f"Unsupported device category '{cat}'. Choose one of: {', '.join(ALLOWED_DEVICE_CATEGORIES)}."
+        )
+    return cat
+
+
+def infer_device_category(code="", name=""):
+    combined = f"{code} {name}".lower()
+    if any(k in combined for k in ("pc", "computer", "كمبيوتر", "حاسوب")):
+        return DEVICE_CATEGORY_PC
+    if any(k in combined for k in ("ps", "playstation", "xbox", "console", "بلايستيشن", "سوني")):
+        return DEVICE_CATEGORY_CONSOLE
+    if any(k in combined for k in ("billiard", "pool", "ping", "pong", "snooker", "table", "بلياردو", "بينغ", "طاولة")):
+        return DEVICE_CATEGORY_TABLE
+    return DEVICE_CATEGORY_OTHER
+
 
 def normalize_device_color(value):
     color = str(value or "").strip().lower()
@@ -103,6 +136,16 @@ class ResourceType(models.Model):
 
     class Meta:
         ordering = ["name"]
+
+    def get_category(self):
+        raw = (self.metadata or {}).get("category")
+        try:
+            normalized = normalize_device_category(raw)
+            if normalized:
+                return normalized
+        except ValidationError:
+            pass
+        return infer_device_category(self.code, self.name)
 
     def get_color(self):
         raw = (self.metadata or {}).get("color")

@@ -1,14 +1,21 @@
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import serializers, status, viewsets
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
-from api.currency import frozen_rate_for_currency, round_money
+from api.currency import BASE_CURRENCY, convert_money, frozen_rate_for_currency, round_money
 from api.models import AuditLog, InventoryItem, Sale, SaleItem
 from api.pagination import StandardResultsSetPagination
 from api.serializers import SaleSerializer
-from .permissions_view import CanCreateStandaloneSale, IsOwner, PermissionByActionMixin
+from .permissions_view import (
+    CanCreateStandaloneSale,
+    IsOwner,
+    PermissionByActionMixin,
+    has_staff_permission,
+)
 
 
 class SaleViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
@@ -71,6 +78,85 @@ class SaleViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
 
         for item in items_data:
             item_id = item.get("id")
+            note = str(item.get("note") or "").strip()[:200]
+            is_custom = bool(item.get("isCustom")) or item_id in (None, "")
+
+            if is_custom:
+                if not has_staff_permission(request.user, "can_add_custom_item"):
+                    raise PermissionDenied(
+                        "You do not have permission to sell custom-priced items."
+                    )
+                custom_name = str(item.get("name") or "").strip()
+                if not custom_name:
+                    raise serializers.ValidationError(
+                        {"items": "Custom item name is required."}
+                    )
+                quantity = self._parse_quantity(item.get("quantity", 1), custom_name)
+                raw_price = item.get("price")
+                if raw_price in (None, ""):
+                    raise serializers.ValidationError(
+                        {"items": f"Price is required for {custom_name}."}
+                    )
+                try:
+                    unit_price = Decimal(str(raw_price))
+                except (InvalidOperation, ValueError):
+                    raise serializers.ValidationError(
+                        {"items": f"Price for {custom_name} must be a valid amount."}
+                    )
+                if unit_price < 0:
+                    raise serializers.ValidationError(
+                        {"items": f"Price for {custom_name} cannot be negative."}
+                    )
+                raw_cost = item.get("costPrice", item.get("cost_price", 0))
+                if raw_cost in (None, ""):
+                    unit_cost = Decimal("0.00")
+                else:
+                    try:
+                        unit_cost = Decimal(str(raw_cost))
+                    except (InvalidOperation, ValueError):
+                        raise serializers.ValidationError(
+                            {"items": f"Cost for {custom_name} must be a valid amount."}
+                        )
+                    if unit_cost < 0:
+                        raise serializers.ValidationError(
+                            {"items": f"Cost for {custom_name} cannot be negative."}
+                        )
+                item_currency = (item.get("priceCurrency") or BASE_CURRENCY).strip().upper()
+                if item_currency != BASE_CURRENCY:
+                    try:
+                        unit_price = convert_money(unit_price, item_currency, BASE_CURRENCY, settings=settings)
+                        unit_cost = convert_money(unit_cost, item_currency, BASE_CURRENCY, settings=settings)
+                    except DjangoValidationError as exc:
+                        raise serializers.ValidationError({"items": exc.message})
+
+                item_price = unit_price * quantity
+                item_cost = unit_cost * quantity
+                sale_item = SaleItem.objects.create(
+                    sale=sale,
+                    inventory_item=None,
+                    item_name=custom_name,
+                    quantity=quantity,
+                    unit_price=unit_price,
+                    unit_cost=unit_cost,
+                    total_price=item_price,
+                    note=note,
+                )
+                audit_items.append(
+                    {
+                        "inventory_item_id": None,
+                        "sale_item_id": sale_item.id,
+                        "name": custom_name,
+                        "is_custom": True,
+                        "note": note,
+                        "quantity": quantity,
+                        "unit_price": str(unit_price),
+                        "unit_cost": str(unit_cost),
+                        "stock_after": None,
+                    }
+                )
+                total_price += item_price
+                total_cost += item_cost
+                continue
 
             try:
                 inventory_item = InventoryItem.objects.select_for_update().get(
@@ -85,19 +171,20 @@ class SaleViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                 item.get("quantity", 1), inventory_item.name
             )
 
-            if inventory_item.quantity_in_stock < quantity:
-                raise serializers.ValidationError(
-                    {
-                        "items": (
-                            f"Insufficient stock for {inventory_item.name} "
-                            f"(Available: {inventory_item.quantity_in_stock}, "
-                            f"Requested: {quantity})"
-                        )
-                    }
-                )
+            if inventory_item.track_stock:
+                if inventory_item.quantity_in_stock < quantity:
+                    raise serializers.ValidationError(
+                        {
+                            "items": (
+                                f"Insufficient stock for {inventory_item.name} "
+                                f"(Available: {inventory_item.quantity_in_stock}, "
+                                f"Requested: {quantity})"
+                            )
+                        }
+                    )
 
-            inventory_item.quantity_in_stock -= quantity
-            inventory_item.save(update_fields=["quantity_in_stock"])
+                inventory_item.quantity_in_stock -= quantity
+                inventory_item.save(update_fields=["quantity_in_stock"])
 
             item_price = inventory_item.sale_price * quantity
             item_cost = inventory_item.cost_price * quantity
@@ -110,15 +197,23 @@ class SaleViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                 unit_price=inventory_item.sale_price,
                 unit_cost=inventory_item.cost_price,
                 total_price=item_price,
+                note=note,
             )
             audit_items.append(
                 {
                     "inventory_item_id": inventory_item.id,
                     "sale_item_id": sale_item.id,
                     "name": inventory_item.name,
+                    "is_custom": False,
+                    "note": note,
+                    "track_stock": inventory_item.track_stock,
                     "quantity": quantity,
                     "unit_price": str(inventory_item.sale_price),
-                    "stock_after": inventory_item.quantity_in_stock,
+                    "stock_after": (
+                        inventory_item.quantity_in_stock
+                        if inventory_item.track_stock
+                        else None
+                    ),
                 }
             )
             total_price += item_price
@@ -193,6 +288,8 @@ class SaleViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
             inventory_item = InventoryItem.objects.select_for_update().get(
                 id=sale_item.inventory_item_id
             )
+            if not inventory_item.track_stock:
+                continue
             inventory_item.quantity_in_stock += sale_item.quantity
             inventory_item.save(update_fields=["quantity_in_stock"])
             restored_items.append(

@@ -933,3 +933,114 @@ class SessionViewSetTests(BaseAPITestCase):
         segments = session.get_billing_segments(end_ts)
         self.assertEqual(len(segments), 2)
         self.assertAlmostEqual(float(segments[1]["cost"]), 6.0, delta=0.05)
+
+    def test_bulk_start_creates_multiple_sessions_atomically(self):
+        self.grant_staff_permission(can_start_session=True)
+        self.authenticate('staff')
+
+        ru2 = ResourceUnit.objects.create(resource_type=self.rt1, code="PC-02")
+        ru3 = ResourceUnit.objects.create(resource_type=self.rt1, code="PC-03")
+        ru_stopped = ResourceUnit.objects.create(
+            resource_type=self.rt1, code="PC-04", status=ResourceUnit.STATUS_STOPPED
+        )
+
+        # Atomic failure when one station is stopped: zero sessions created
+        bad_resp = self.client.post(
+            f'{self.url}bulk_start/',
+            {
+                "name": "Team Alpha",
+                "stationIds": ["PC-01", ru_stopped.code],
+                "sessionType": Session.SESSION_PREPAID,
+                "durationHours": "2",
+            },
+            format="json",
+        )
+        self.assertEqual(bad_resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Session.objects.count(), 0)
+
+        # Valid bulk start across 3 stations creates all 3 with shared duration and group metadata
+        response = self.client.post(
+            f'{self.url}bulk_start/',
+            {
+                "name": "Team Alpha",
+                "stationIds": ["PC-01", ru2.code, ru3.code],
+                "sessionType": Session.SESSION_PREPAID,
+                "durationHours": "2",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["count"], 3)
+        self.assertEqual(Session.objects.count(), 3)
+        self.assertEqual(response.data["sessions"][0]["deviceCategory"], "PC")
+        self.assertTrue(response.data["sessions"][0]["metadata"].get("bulk_group"))
+        self.assertTrue(
+            AuditLog.objects.filter(description__startswith="Started 3 sessions together").exists()
+        )
+
+    def test_daily_session_numbering_resets_at_midnight_and_names_group_sessions(self):
+        self.grant_staff_permission(can_start_session=True)
+        self.authenticate('staff')
+
+        ru2 = ResourceUnit.objects.create(resource_type=self.rt1, code="PC-02")
+        ru3 = ResourceUnit.objects.create(resource_type=self.rt1, code="PC-03")
+        ru4 = ResourceUnit.objects.create(resource_type=self.rt1, code="PC-04")
+        ru5 = ResourceUnit.objects.create(resource_type=self.rt1, code="PC-05")
+
+        # Yesterday's session must NOT affect today's counter (midnight reset)
+        yesterday_session = Session.objects.create(
+            customer_name="Yesterday",
+            resource_unit=self.ru1,
+            start_time=timezone.now() - timedelta(days=1),
+            metadata={"daily_number": 9},
+        )
+        yesterday_session.end_session(ref_time=timezone.now() - timedelta(days=1, minutes=-30))
+
+        # First session today (unnamed) -> Session 1 (dailyNumber = 1)
+        r1 = self.client.post(
+            self.url,
+            {"stationId": "PC-01", "sessionType": Session.SESSION_POSTPAID},
+            format="json",
+        )
+        self.assertEqual(r1.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(r1.data["dailyNumber"], 1)
+        self.assertEqual(r1.data["name"], "Session 1")
+        self.assertEqual(r1.data["autoNameKind"], "single")
+
+        # Second session today (named) -> dailyNumber = 2 with custom name
+        r2 = self.client.post(
+            self.url,
+            {"name": "Ahmad", "stationId": "PC-02", "sessionType": Session.SESSION_POSTPAID},
+            format="json",
+        )
+        self.assertEqual(r2.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(r2.data["dailyNumber"], 2)
+        self.assertEqual(r2.data["name"], "Ahmad")
+        self.assertIsNone(r2.data["autoNameKind"])
+
+        # Unnamed bulk start -> Group Session 1 with dailyNumbers 3 & 4
+        r3 = self.client.post(
+            f'{self.url}bulk_start/',
+            {"stationIds": ["PC-03", "PC-04"], "sessionType": Session.SESSION_POSTPAID},
+            format="json",
+        )
+        self.assertEqual(r3.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(r3.data["sessions"][0]["dailyNumber"], 3)
+        self.assertEqual(r3.data["sessions"][0]["name"], "Group Session 1")
+        self.assertEqual(r3.data["sessions"][0]["groupNumber"], 1)
+        self.assertEqual(r3.data["sessions"][0]["autoNameKind"], "group")
+        self.assertEqual(r3.data["sessions"][1]["dailyNumber"], 4)
+        self.assertEqual(r3.data["sessions"][1]["name"], "Group Session 1")
+
+        # Second unnamed bulk start -> Group Session 2 (end PC-03 & PC-04 or use PC-05 + ended)
+        Session.objects.filter(resource_unit=ru3).update(end_time=timezone.now())
+        r4 = self.client.post(
+            f'{self.url}bulk_start/',
+            {"stationIds": ["PC-03", "PC-05"], "sessionType": Session.SESSION_POSTPAID},
+            format="json",
+        )
+        self.assertEqual(r4.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(r4.data["sessions"][0]["groupNumber"], 2)
+        self.assertEqual(r4.data["sessions"][0]["name"], "Group Session 2")
+        self.assertEqual(r4.data["sessions"][0]["dailyNumber"], 5)
+        self.assertEqual(r4.data["sessions"][1]["dailyNumber"], 6)

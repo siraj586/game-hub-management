@@ -4,13 +4,19 @@ from api.currency import BASE_CURRENCY, convert_money, get_currency_settings, us
 from api.models import InventoryCategory, InventoryItem, User
 
 class InventoryCategorySerializer(serializers.ModelSerializer):
+    items_count = serializers.SerializerMethodField()
+
     class Meta:
         model = InventoryCategory
-        fields = ["id", "name", "code"]
+        fields = ["id", "name", "code", "items_count"]
+
+    def get_items_count(self, obj):
+        return obj.items.filter(is_active=True).count()
 
 
 class InventoryItemSerializer(serializers.ModelSerializer):
     category_name = serializers.CharField(source="category.name", read_only=True)
+    category_code = serializers.CharField(source="category.code", read_only=True)
     is_low_stock = serializers.SerializerMethodField()
     sale_price_currency = serializers.CharField(
         max_length=3, write_only=True, required=False, default=BASE_CURRENCY
@@ -26,6 +32,8 @@ class InventoryItemSerializer(serializers.ModelSerializer):
         fields = "__all__"
 
     def get_is_low_stock(self, obj):
+        if not obj.track_stock:
+            return False
         return obj.quantity_in_stock <= obj.minimum_stock_level
 
     def validate(self, attrs):

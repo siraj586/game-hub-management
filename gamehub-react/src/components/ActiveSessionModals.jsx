@@ -7,7 +7,7 @@ import {
   getCurrencyOptions,
   roundMoney,
 } from '../utils/currency';
-import { formatDuration } from '../utils/helpers';
+import { formatDuration, formatSessionTitle } from '../utils/helpers';
 
 const QUICK_HOURS = [
   { value: 0.5, labelKey: 'extend_half_hour' },
@@ -92,7 +92,7 @@ export const ExtendSessionModal = ({ session, onClose }) => {
                 {t('extend_session_title')}
               </h2>
               <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
-                {session.name} · {session.stationId}
+                {formatSessionTitle(session, t)} · {session.stationId}
               </p>
             </div>
           </div>
@@ -347,7 +347,7 @@ export const TransferStationModal = ({ session, onClose }) => {
                 {t('transfer_session_title')}
               </h2>
               <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
-                {session.name} · {t('current_station')}: {session.stationId}
+                {formatSessionTitle(session, t)} · {t('current_station')}: {session.stationId}
               </p>
             </div>
           </div>
@@ -523,7 +523,7 @@ export const ChangeTierModal = ({ session, onClose }) => {
                 {t('change_pricing_tier')}
               </h2>
               <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
-                {session.name} · {session.stationId}
+                {formatSessionTitle(session, t)} · {session.stationId}
               </p>
             </div>
           </div>

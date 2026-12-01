@@ -1,4 +1,5 @@
 from rest_framework import viewsets
+from rest_framework.exceptions import ValidationError
 from api.models import InventoryCategory, InventoryItem, AuditLog
 from api.serializers import InventoryCategorySerializer, InventoryItemSerializer
 from .permissions_view import (
@@ -21,6 +22,13 @@ class InventoryCategoryViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
         "partial_update": [CanManageInventory],
         "destroy": [IsOwner],
     }
+
+    def perform_destroy(self, instance):
+        if instance.items.exists():
+            raise ValidationError(
+                {"error": "Cannot delete a category that still contains items. Reassign or delete those items first."}
+            )
+        instance.delete()
 
 class InventoryItemViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
     queryset = InventoryItem.objects.select_related("category")

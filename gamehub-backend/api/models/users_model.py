@@ -39,6 +39,7 @@ class StaffPermission(models.Model):
         "can_add_session_order",
         "can_remove_session_order",
         "can_create_standalone_sale",
+        "can_add_custom_item",
         "can_apply_discount",
         "can_view_shift_report",
         "can_close_shift",
@@ -55,6 +56,7 @@ class StaffPermission(models.Model):
     can_add_session_order = models.BooleanField(default=False)
     can_remove_session_order = models.BooleanField(default=False)
     can_create_standalone_sale = models.BooleanField(default=False)
+    can_add_custom_item = models.BooleanField(default=False)
     can_apply_discount = models.BooleanField(default=False)
     can_view_shift_report = models.BooleanField(default=False)
     can_close_shift = models.BooleanField(default=False)

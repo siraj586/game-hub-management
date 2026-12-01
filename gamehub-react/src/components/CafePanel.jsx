@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import StandaloneSaleModal from './StandaloneSaleModal';
+import { isItemAvailable, isItemTracked } from '../utils/cafe';
 import { hasAnyPermission, hasPermission } from '../utils/permissions';
 
 const CafePanel = () => {
@@ -19,7 +20,7 @@ const CafePanel = () => {
 
   const activeSessions = sessions.filter(s => !s.endTime);
   const activeCafeItems = cafeItems.filter(item => item.isActive !== false);
-  const lowStockItems = activeCafeItems.filter(item => item.lowStock);
+  const lowStockItems = activeCafeItems.filter(item => isItemTracked(item) && item.lowStock);
 
   const handleItemClick = async (item) => {
     if (!canAddSessionOrder) return;
@@ -27,7 +28,6 @@ const CafePanel = () => {
       await showAlert(t('select_active_session_first'));
       return;
     }
-    // API expects: sessionId, inventoryItemId, itemName, itemPrice, quantity
     addOrderToSession(parseFloat(selectedSessionId), item.id, item.name, item.price);
   };
 
@@ -38,7 +38,7 @@ const CafePanel = () => {
           <i className="fas fa-coffee text-amber-500"></i> {t('cafe_panel_title')}
         </h3>
         {canCreateStandaloneSale && (
-          <button 
+          <button
             onClick={() => setIsQuickSellOpen(true)}
             className="text-[11px] px-3 py-1.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-lg font-bold hover:bg-amber-500 hover:text-white transition"
           >
@@ -81,28 +81,40 @@ const CafePanel = () => {
             {t('no_cafe_items')}
           </div>
         ) : (
-          activeCafeItems.map((item, i) => (
-            <button
-              key={i}
-              type="button"
-              disabled={item.stock < 1 || !canAddSessionOrder}
-              onClick={() => handleItemClick(item)}
-              className={`py-2 px-2 rounded-xl flex flex-col items-center justify-center border transition text-sm font-bold dark:text-white text-gray-800
-                ${(item.stock < 1 || !canAddSessionOrder) ? 'opacity-50 cursor-not-allowed bg-gray-200 dark:bg-gray-800 border-gray-300 dark:border-gray-700' : 'bg-gradient-to-r dark:from-gray-700 dark:to-gray-600 from-gray-100 to-gray-200 border-gray-300 dark:border-gray-500 hover:shadow-md active:scale-95'}
-              `}
-            >
-              <span>{item.name} (${item.price.toFixed(2)} USD)</span>
-              {item.local_price !== null && item.local_price !== undefined && (
-                <span className="text-[10px] text-gray-500 dark:text-gray-400">
-                  {item.local_price.toFixed(2)} {item.local_currency_code}
-                </span>
-              )}
-              <span className={`text-[10px] font-mono mt-0.5 ${item.stock < 1 ? 'text-red-500' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                {item.stock} {t('stock')}
-              </span>
-              {item.lowStock && <span className="text-[10px] font-black text-red-500">Low stock</span>}
-            </button>
-          ))
+          activeCafeItems.map((item, i) => {
+            const tracked = isItemTracked(item);
+            const itemDisabled = !isItemAvailable(item) || !canAddSessionOrder;
+            return (
+              <button
+                key={item.id || i}
+                type="button"
+                disabled={itemDisabled}
+                onClick={() => handleItemClick(item)}
+                className={`py-2 px-2 rounded-xl flex flex-col items-center justify-center border transition text-sm font-bold dark:text-white text-gray-800
+                  ${itemDisabled ? 'opacity-50 cursor-not-allowed bg-gray-200 dark:bg-gray-800 border-gray-300 dark:border-gray-700' : 'bg-gradient-to-r dark:from-gray-700 dark:to-gray-600 from-gray-100 to-gray-200 border-gray-300 dark:border-gray-500 hover:shadow-md active:scale-95'}
+                `}
+              >
+                <span>{item.name} (${item.price.toFixed(2)} USD)</span>
+                {item.local_price !== null && item.local_price !== undefined && (
+                  <span className="text-[10px] text-gray-500 dark:text-gray-400">
+                    {item.local_price.toFixed(2)} {item.local_currency_code}
+                  </span>
+                )}
+                {tracked ? (
+                  <>
+                    <span className={`text-[10px] font-mono mt-0.5 ${item.stock < 1 ? 'text-red-500' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                      {item.stock} {t('stock')}
+                    </span>
+                    {item.lowStock && <span className="text-[10px] font-black text-red-500">Low stock</span>}
+                  </>
+                ) : (
+                  <span className="text-[10px] font-bold mt-0.5 text-emerald-600 dark:text-emerald-400">
+                    {t('open_stock_short')}
+                  </span>
+                )}
+              </button>
+            );
+          })
         )}
       </div>
     </div>

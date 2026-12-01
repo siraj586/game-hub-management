@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { canIncrementCartItem, isItemAvailable, isItemTracked } from '../utils/cafe';
 import { hasPermission } from '../utils/permissions';
 
 const StandaloneSaleModal = ({ isOpen, onClose }) => {
-  const { cafeItems, makeDirectSale, permissions, currencySettings } = useApp();
+  const { cafeItems, makeDirectSale, permissions, currencySettings, t } = useApp();
   const [cart, setCart] = useState([]);
   const canCreateSale = hasPermission(permissions, 'can_create_standalone_sale');
   const activeItems = cafeItems.filter(item => item.isActive !== false);
@@ -18,10 +19,11 @@ const StandaloneSaleModal = ({ isOpen, onClose }) => {
   const addToCart = (item) => {
     setCart(prev => {
       const existing = prev.find(i => i.id === item.id);
-      if (existing && existing.quantity >= item.stock) return prev;
       if (existing) {
+        if (!canIncrementCartItem(existing, item)) return prev;
         return prev.map(i => i.id === item.id ? { ...i, quantity: i.quantity + 1 } : i);
       }
+      if (!isItemAvailable(item, 0)) return prev;
       return [...prev, { ...item, quantity: 1 }];
     });
   };
@@ -57,22 +59,27 @@ const StandaloneSaleModal = ({ isOpen, onClose }) => {
           
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
             {activeItems.map(item => {
+              const tracked = isItemTracked(item);
               const inCart = cart.find(cartItem => cartItem.id === item.id)?.quantity || 0;
-              const unavailable = item.stock <= 0 || inCart >= item.stock || !canCreateSale;
+              const unavailable = !isItemAvailable(item, inCart) || !canCreateSale;
               return (
                 <button 
                   key={item.id}
                   disabled={unavailable}
                   onClick={() => addToCart(item)}
-                  className={`flex flex-col p-4 rounded-xl border transition text-left group
+                  className={`flex flex-col p-4 rounded-xl border transition text-start group
                     ${unavailable ? 'opacity-40 cursor-not-allowed grayscale' : 'hover:border-indigo-500 hover:shadow-lg active:scale-95 bg-gray-50 dark:bg-gray-900/40 border-gray-200 dark:border-gray-700'}
                   `}
                 >
-                  <div className="flex justify-between items-start mb-2">
+                  <div className="flex justify-between items-start mb-2 w-full">
                     <div className="w-10 h-10 rounded-lg bg-indigo-500/10 flex items-center justify-center text-indigo-500 group-hover:bg-indigo-500 group-hover:text-white transition">
-                      <i className="fas fa-cookie-bite"></i>
+                      <i className={`fas ${tracked ? 'fa-cookie-bite' : 'fa-mug-hot'}`}></i>
                     </div>
-                    <span className="text-[10px] bg-gray-200 dark:bg-gray-700 px-1.5 py-0.5 rounded font-mono">Stock: {item.stock - inCart}</span>
+                    {tracked ? (
+                      <span className="text-[10px] bg-gray-200 dark:bg-gray-700 px-1.5 py-0.5 rounded font-mono">Stock: {item.stock - inCart}</span>
+                    ) : (
+                      <span className="text-[10px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 px-1.5 py-0.5 rounded font-bold">{t('open_stock_short')}</span>
+                    )}
                   </div>
                   <span className="font-bold text-sm dark:text-white text-gray-800 truncate mb-1">{item.name}</span>
                   <span className="text-indigo-500 font-black text-lg">${item.price.toFixed(2)} USD</span>

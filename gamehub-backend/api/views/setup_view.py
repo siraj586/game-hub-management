@@ -13,7 +13,11 @@ from api.models import (
     InventoryItem,
     AuditLog,
 )
-from api.models.resource_model import normalize_device_color, normalize_pricing_tiers
+from api.models.resource_model import (
+    normalize_device_category,
+    normalize_device_color,
+    normalize_pricing_tiers,
+)
 from .permissions_view import IsOwner
 
 
@@ -73,6 +77,19 @@ class BulkSetupView(APIView):
                     metadata.pop("color", None)
             elif existing_type and existing_type.get_color():
                 metadata["color"] = existing_type.get_color()
+
+            if "category" in item or "category" in metadata:
+                raw_cat = item["category"] if "category" in item else metadata.get("category")
+                try:
+                    normalized_cat = normalize_device_category(raw_cat)
+                except DjangoValidationError as exc:
+                    raise serializers.ValidationError({"resource_types": exc.message})
+                if normalized_cat:
+                    metadata["category"] = normalized_cat
+                else:
+                    metadata.pop("category", None)
+            elif existing_type and (existing_type.metadata or {}).get("category"):
+                metadata["category"] = existing_type.get_category()
 
             obj, created = ResourceType.objects.update_or_create(
                 code=item["code"],
@@ -192,6 +209,7 @@ class BulkSetupView(APIView):
                     "original_cost_amount": item.get("cost_price", 0),
                     "quantity_in_stock": item.get("quantity_in_stock", 0),
                     "minimum_stock_level": item.get("minimum_stock_level", 0),
+                    "track_stock": bool(item.get("track_stock", True)),
                     "is_active": item.get("is_active", True),
                     "metadata": item.get("metadata", {}),
                 }

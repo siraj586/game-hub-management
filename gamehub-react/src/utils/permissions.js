@@ -14,6 +14,7 @@ export const STAFF_PERMISSION_GROUPS = [
       ['can_add_session_order', 'Add session orders'],
       ['can_remove_session_order', 'Remove session orders'],
       ['can_create_standalone_sale', 'Create standalone sales'],
+      ['can_add_custom_item', 'Add custom/unlisted items'],
       ['can_apply_discount', 'Apply discounts'],
     ],
   },

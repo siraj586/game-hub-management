@@ -28,6 +28,7 @@ class InventoryItem(models.Model):
     )
     quantity_in_stock = models.PositiveIntegerField(default=0)
     minimum_stock_level = models.PositiveIntegerField(default=0)
+    track_stock = models.BooleanField(default=True)
     is_active = models.BooleanField(default=True)
     metadata = models.JSONField(default=dict, blank=True)
 

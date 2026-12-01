@@ -66,14 +66,18 @@ def _session_orders_cost(session):
     )
 
 
-def _day_revenue(day, start_hour):
+def _day_revenue(day, start_hour, include_sessions=True, include_sales=True):
     start, end = day_bounds(day, start_hour=start_hour)
-    session_total = Session.objects.filter(end_time__gte=start, end_time__lt=end).aggregate(
-        total=Sum("final_cost")
-    )["total"] or 0
-    sale_total = Sale.objects.filter(timestamp__gte=start, timestamp__lt=end).aggregate(
-        total=Sum("total_price")
-    )["total"] or 0
+    session_total = 0
+    sale_total = 0
+    if include_sessions:
+        session_total = Session.objects.filter(end_time__gte=start, end_time__lt=end).aggregate(
+            total=Sum("final_cost")
+        )["total"] or 0
+    if include_sales:
+        sale_total = Sale.objects.filter(timestamp__gte=start, timestamp__lt=end).aggregate(
+            total=Sum("total_price")
+        )["total"] or 0
     return _money(session_total) + _money(sale_total)
 
 
@@ -81,6 +85,12 @@ class AnalyticsView(APIView):
     permission_classes = [IsOwner]
 
     def get(self, request):
+        source = (request.query_params.get("source") or "all").strip().lower()
+        if source not in ("all", "sessions", "sales"):
+            raise ValidationError({"source": "Use all, sessions, or sales."})
+        include_sessions = source in ("all", "sessions")
+        include_sales = source in ("all", "sales")
+
         start_date, end_date = get_date_range_from_request(request)
         detail_raw = request.query_params.get("detail_date") or end_date.isoformat()
         detail_date = parse_date(detail_raw)
@@ -93,14 +103,26 @@ class AnalyticsView(APIView):
         range_start, range_end = day_bounds(start_date, end_date, start_hour=start_hour)
 
         sessions = Session.objects.all()
-        completed = sessions.filter(
-            end_time__gte=range_start,
-            end_time__lt=range_end,
-        ).select_related("resource_unit", "resource_unit__resource_type").prefetch_related("orders")
-        standalone_sales = Sale.objects.filter(
-            timestamp__gte=range_start,
-            timestamp__lt=range_end,
-        ).select_related("user").prefetch_related("items")
+        completed = (
+            sessions.filter(
+                end_time__gte=range_start,
+                end_time__lt=range_end,
+            )
+            .select_related("resource_unit", "resource_unit__resource_type")
+            .prefetch_related("orders")
+            if include_sessions
+            else Session.objects.none()
+        )
+        standalone_sales = (
+            Sale.objects.filter(
+                timestamp__gte=range_start,
+                timestamp__lt=range_end,
+            )
+            .select_related("user")
+            .prefetch_related("items")
+            if include_sales
+            else Sale.objects.none()
+        )
 
         # Current exchange rate (for ≈ local display on the frontend)
         currency_settings = CurrencySettings.get_solo()
@@ -151,6 +173,8 @@ class AnalyticsView(APIView):
             .values("resource_unit__code", "resource_unit__resource_type__name")
             .annotate(count=Count("id"))
             .order_by("-count")[:5]
+            if include_sessions
+            else []
         )
         active_count = sessions.filter(end_time__isnull=True).count()
         daily_breakdown = []
@@ -225,6 +249,9 @@ class AnalyticsView(APIView):
                 "paidAmount": _money(session.original_payment_amount) if session.original_payment_amount is not None else None,
                 "exchangeRate": float(session.exchange_rate) if session.exchange_rate is not None else None,
                 "pricingTier": (session.metadata or {}).get("pricing_tier"),
+                "dailyNumber": (session.metadata or {}).get("daily_number"),
+                "autoNameKind": (session.metadata or {}).get("auto_name_kind"),
+                "groupNumber": ((session.metadata or {}).get("bulk_group") or {}).get("group_number"),
                 "billingSegments": session.get_billing_segments(session.end_time),
                 "orders": [
                     {
@@ -235,6 +262,7 @@ class AnalyticsView(APIView):
                         "unitCost": _money(order.unit_cost),
                         "totalPrice": _money(order.total_price),
                         "totalCost": _money(order.quantity * order.unit_cost),
+                        "note": order.note,
                     }
                     for order in session.orders.all()
                 ],
@@ -262,6 +290,7 @@ class AnalyticsView(APIView):
                         "unitCost": _money(item.unit_cost),
                         "totalPrice": _money(item.total_price),
                         "totalCost": _money(item.quantity * item.unit_cost),
+                        "note": item.note,
                     }
                     for item in sale.items.all()
                 ],
@@ -277,9 +306,12 @@ class AnalyticsView(APIView):
 
         return Response(
             {
+                "source": source,
                 "businessToday": today.isoformat(),
-                "todayRevenue": _day_revenue(today, start_hour),
-                "yesterdayRevenue": _day_revenue(today - timedelta(days=1), start_hour),
+                "todayRevenue": _day_revenue(today, start_hour, include_sessions, include_sales),
+                "yesterdayRevenue": _day_revenue(
+                    today - timedelta(days=1), start_hour, include_sessions, include_sales
+                ),
                 "activeSessions": active_count,
                 # revenueUsd: each invoice converted at its own frozen rate (excludes UNKNOWN)
                 "revenueUsd": float(revenue_usd),

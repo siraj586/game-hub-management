@@ -3,6 +3,7 @@ import { createContext, useContext, useState, useEffect, useCallback } from 'rea
 import axios from 'axios';
 import { hasAnyPermission, isOwnerUser } from '../utils/permissions';
 import { defaultCurrencySettings } from '../utils/currency';
+import { buildSalePayloadItems } from '../utils/cafe';
 
 const AppContext = createContext(null);
 export const useApp = () => useContext(AppContext);
@@ -34,30 +35,42 @@ const normalizeSession = (session) => ({
   isPaused: session.isPaused ?? session.is_paused ?? false,
   lastPauseTime: session.lastPauseTime || session.last_pause_time || null,
   pricingTier: session.pricingTier || session.metadata?.pricing_tier || null,
+  dailyNumber: session.dailyNumber ?? session.metadata?.daily_number ?? null,
+  autoNameKind: session.autoNameKind ?? session.metadata?.auto_name_kind ?? null,
+  groupNumber: session.groupNumber ?? session.metadata?.bulk_group?.group_number ?? null,
   billingSegments: Array.isArray(session.billingSegments)
     ? session.billingSegments
     : (Array.isArray(session.metadata?.billing_segments) ? session.metadata.billing_segments : []),
   deviceColor: session.deviceColor || '',
+  deviceCategory: session.deviceCategory || '',
 });
 
-const normalizeCafeItem = (item, currencySettings = defaultCurrencySettings) => ({
-  id: item.id,
-  name: item.name,
-  category: item.category_name || item.category_code || item.category || '',
-  price: parseFloat(item.sale_price ?? item.price ?? 0),
-  cost_price: parseFloat(item.cost_price) || 0,
-  local_price: item.local_sale_price !== null && item.local_sale_price !== undefined ? parseFloat(item.local_sale_price) : null,
-  local_cost_price: item.local_cost_price !== null && item.local_cost_price !== undefined ? parseFloat(item.local_cost_price) : null,
-  local_currency_code: currencySettings.local_currency_code || '',
-  original_price_currency: item.original_price_currency || 'USD',
-  original_price_amount: item.original_price_amount,
-  original_cost_currency: item.original_cost_currency || 'USD',
-  original_cost_amount: item.original_cost_amount,
-  stock: item.quantity_in_stock ?? item.stock ?? 0,
-  minStock: item.minimum_stock_level ?? item.minStock ?? 0,
-  lowStock: item.is_low_stock ?? item.lowStock ?? ((item.quantity_in_stock ?? item.stock ?? 0) <= (item.minimum_stock_level ?? item.minStock ?? 0)),
-  isActive: item.is_active ?? item.isActive ?? true,
-});
+const normalizeCafeItem = (item, currencySettings = defaultCurrencySettings) => {
+  const trackStock = item.track_stock ?? item.trackStock ?? true;
+  const stock = item.quantity_in_stock ?? item.stock ?? 0;
+  const minStock = item.minimum_stock_level ?? item.minStock ?? 0;
+  return {
+    id: item.id,
+    name: item.name,
+    categoryId: typeof item.category === 'number' ? item.category : (item.categoryId ?? null),
+    categoryCode: item.category_code || item.categoryCode || '',
+    category: item.category_name || item.category_code || (typeof item.category === 'string' ? item.category : ''),
+    price: parseFloat(item.sale_price ?? item.price ?? 0),
+    cost_price: parseFloat(item.cost_price) || 0,
+    local_price: item.local_sale_price !== null && item.local_sale_price !== undefined ? parseFloat(item.local_sale_price) : null,
+    local_cost_price: item.local_cost_price !== null && item.local_cost_price !== undefined ? parseFloat(item.local_cost_price) : null,
+    local_currency_code: currencySettings.local_currency_code || '',
+    original_price_currency: item.original_price_currency || 'USD',
+    original_price_amount: item.original_price_amount,
+    original_cost_currency: item.original_cost_currency || 'USD',
+    original_cost_amount: item.original_cost_amount,
+    stock,
+    minStock,
+    trackStock: Boolean(trackStock),
+    lowStock: trackStock ? (item.is_low_stock ?? item.lowStock ?? (stock <= minStock)) : false,
+    isActive: item.is_active ?? item.isActive ?? true,
+  };
+};
 
 const normalizeResourceUnit = (unit) => ({
   id: unit.id,
@@ -654,6 +667,57 @@ const translations = {
     gdrive_auto_active: "Auto-Detected",
     gdrive_auto_found: "Google Drive folder detected and enabled automatically!",
     gdrive_not_found: "No Google Drive Desktop folder was found on this PC. You can enter a folder path manually.",
+    device_category: "Device Category",
+    cat_PC: "PC / Computer",
+    cat_CONSOLE: "PlayStation / Console",
+    cat_TABLE: "Billiards / Table",
+    cat_OTHER: "Other",
+    single_session_mode: "Single Station",
+    bulk_session_mode: "Multiple Stations",
+    select_stations: "Select Stations",
+    select_all_available: "Select All Available",
+    clear_selection: "Clear",
+    select_at_least_one_station: "Please select at least one available station.",
+    start_n_sessions: "START {count} SESSIONS",
+    group_customer_name: "Group / Customer Name",
+    preset_add_pc: "+ Gaming PC",
+    preset_add_ps: "+ PlayStation",
+    preset_add_billiards: "+ Billiards",
+    session_label_prefix: "Session",
+    group_session_label: "Group Session",
+    specific_day: "Specific Day",
+    analytics_source: "Filter By",
+    source_all: "Sessions & Sales",
+    source_sessions: "Sessions Only",
+    source_sales: "Sales Only",
+    select_day: "Select Day",
+    perm_can_add_custom_item: "Add custom / unlisted items",
+    item_mode: "Stock Mode",
+    tracked_stock: "Tracked Stock",
+    made_to_order: "Made to Order",
+    made_to_order_hint: "Always available for sale without stock limits. Estimated cost still counts toward profit.",
+    category: "Category",
+    all_categories: "All",
+    menu_categories: "Menu Categories",
+    add_category: "Add Category",
+    category_name_placeholder: "e.g. Hot Drinks, Snacks, Shisha...",
+    preset_cat_hot: "Hot Drinks",
+    preset_cat_cold: "Cold Drinks",
+    preset_cat_food: "Food & Snacks",
+    preset_cat_shisha: "Shisha",
+    delete_category: "Delete category",
+    confirm_delete_category: "Delete category \"{name}\"?",
+    custom_item: "Custom Item",
+    add_custom_item: "+ Custom Item",
+    custom_item_name: "Item Name",
+    custom_item_placeholder: "e.g. Special Coffee, Outside Order...",
+    custom_item_price: "Price ($)",
+    custom_item_cost: "Est. Cost (optional)",
+    add_to_order: "Add to Session",
+    add_to_cart: "Add to Cart",
+    order_note_optional: "Optional Note",
+    order_note_placeholder: "e.g. Medium sugar, no ice...",
+    open_stock_short: "Made to order",
   },
   ar: {
     income_today: "إيرادات اليوم",
@@ -1110,6 +1174,57 @@ const translations = {
     gdrive_auto_active: "مكتشف تلقائياً",
     gdrive_auto_found: "تم اكتشاف مجلد Google Drive وتفعيل المزامنة تلقائياً!",
     gdrive_not_found: "لم يتم العثور على مجلد Google Drive Desktop على هذا الجهاز. يمكنك إدخال مسار أي مجلد يدوياً.",
+    device_category: "فئة الجهاز الأساسية",
+    cat_PC: "كمبيوتر (PC)",
+    cat_CONSOLE: "بلايستيشن / كونسول",
+    cat_TABLE: "طاولة (بلياردو / بينغ بونغ)",
+    cat_OTHER: "أخرى",
+    single_session_mode: "جهاز واحد",
+    bulk_session_mode: "عدة أجهزة معاً",
+    select_stations: "اختر الأجهزة",
+    select_all_available: "تحديد كل المتاح",
+    clear_selection: "إلغاء التحديد",
+    select_at_least_one_station: "يرجى اختيار جهاز واحد متاح على الأقل.",
+    start_n_sessions: "بدء {count} جلسات معاً",
+    group_customer_name: "اسم المجموعة / الزبون",
+    preset_add_pc: "+ كمبيوتر (PC)",
+    preset_add_ps: "+ بلايستيشن (PS)",
+    preset_add_billiards: "+ بلياردو",
+    session_label_prefix: "سيشن",
+    group_session_label: "جلسة جماعية",
+    specific_day: "يوم محدد",
+    analytics_source: "عرض البيانات",
+    source_all: "الجلسات والمبيعات",
+    source_sessions: "الجلسات فقط",
+    source_sales: "المبيعات فقط",
+    select_day: "اختر اليوم",
+    perm_can_add_custom_item: "إضافة أصناف حرة / غير مدرجة",
+    item_mode: "نظام المخزون",
+    tracked_stock: "مخزون مُتتبّع (معلّبات)",
+    made_to_order: "تحضير فوري (كافيه)",
+    made_to_order_hint: "متاح للبيع دائماً دون حد مخزون. التكلفة التقديرية تُخصم تلقائياً لحساب صافي الربح.",
+    category: "القسم",
+    all_categories: "الكل",
+    menu_categories: "أقسام المنيو",
+    add_category: "إضافة قسم",
+    category_name_placeholder: "مثلاً: مشروبات ساخنة، مأكولات، أركيلة...",
+    preset_cat_hot: "مشروبات ساخنة",
+    preset_cat_cold: "مشروبات باردة",
+    preset_cat_food: "مأكولات وسناكس",
+    preset_cat_shisha: "أركيلة",
+    delete_category: "حذف القسم",
+    confirm_delete_category: "هل تريد حذف قسم \"{name}\"؟",
+    custom_item: "صنف حر",
+    add_custom_item: "+ صنف حر / خاص",
+    custom_item_name: "اسم الطلب",
+    custom_item_placeholder: "مثلاً: قهوة خاصة، طلب خارجي...",
+    custom_item_price: "السعر ($)",
+    custom_item_cost: "التكلفة التقديرية (اختياري)",
+    add_to_order: "إضافة للجلسة",
+    add_to_cart: "إضافة للسلة",
+    order_note_optional: "ملاحظة اختيارية",
+    order_note_placeholder: "مثلاً: سكر وسط، بدون ثلج...",
+    open_stock_short: "تحضير فوري",
   }
 };
 
@@ -1117,6 +1232,7 @@ export const AppProvider = ({ children }) => {
   const [sessions, setSessions] = useState([]);
   const [devices, setDevices] = useState([]);
   const [cafeItems, setCafeItems] = useState([]);
+  const [inventoryCategories, setInventoryCategories] = useState([]);
   const [analytics, setAnalytics] = useState(null);
   const [users, setUsers] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
@@ -1273,6 +1389,7 @@ export const AppProvider = ({ children }) => {
           pricing_strategy: t.pricing_strategy,
           base_price: parseFloat(t.base_price) || 0,
           color: t.color || t.metadata?.color || '',
+          category: t.category || t.metadata?.category || 'OTHER',
           pricing_tiers: rawTiers.map(tier => ({
             id: tier.id || '',
             label: tier.label || '',
@@ -1299,13 +1416,19 @@ export const AppProvider = ({ children }) => {
       if (canFetchInventory) {
         try {
           const itemParams = profilePermissions.manage_settings ? { include_inactive: 'true' } : {};
-          const itemsList = await fetchList('/inventory-items/', { params: itemParams });
+          const [itemsList, categoriesList] = await Promise.all([
+            fetchList('/inventory-items/', { params: itemParams }),
+            fetchList('/inventory-categories/').catch(() => []),
+          ]);
           setCafeItems(itemsList.map(item => normalizeCafeItem(item, fetchedCurrencySettings)));
+          setInventoryCategories(categoriesList);
         } catch {
           setCafeItems([]);
+          setInventoryCategories([]);
         }
       } else {
         setCafeItems([]);
+        setInventoryCategories([]);
       }
       setSessions(sessionsList.map(normalizeSession));
     } catch (e) {
@@ -1402,7 +1525,8 @@ export const AppProvider = ({ children }) => {
 
   const makeDirectSale = async (items, paymentCurrency = 'USD') => {
     try {
-      const response = await axios.post('/sales/', { items, paymentCurrency });
+      const payloadItems = buildSalePayloadItems(items);
+      const response = await axios.post('/sales/', { items: payloadItems, paymentCurrency });
       await fetchData();
       return { success: true, data: response.data };
     } catch (e) {
@@ -1516,6 +1640,7 @@ export const AppProvider = ({ children }) => {
     setSessions([]);
     setDevices([]);
     setCafeItems([]);
+    setInventoryCategories([]);
     setAnalytics(null);
     setUsers([]);
     setAuditLogs([]);
@@ -1569,8 +1694,24 @@ export const AppProvider = ({ children }) => {
       // sessionData from UI: { name, sessionType, durationHours, stationId, deviceType, pricePerHour, fixedPrice }
       const res = await axios.post('/sessions/', sessionData);
       setSessions(prev => [normalizeSession(res.data), ...prev]);
+      return true;
     } catch (e) {
       await showAlert(apiErrorMessage(e, 'Error starting session'), { title: t('dialog_error'), variant: 'danger' });
+      return false;
+    }
+  };
+
+  const bulkStartSessions = async (payload) => {
+    try {
+      const res = await axios.post('/sessions/bulk_start/', payload);
+      const created = Array.isArray(res.data?.sessions) ? res.data.sessions.map(normalizeSession) : [];
+      if (created.length > 0) {
+        setSessions(prev => [...created.reverse(), ...prev]);
+      }
+      return true;
+    } catch (e) {
+      await showAlert(apiErrorMessage(e, 'Error starting sessions'), { title: t('dialog_error'), variant: 'danger' });
+      return false;
     }
   };
 
@@ -1655,21 +1796,29 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  const addOrderToSession = async (sessionId, inventoryItemId, name, price, quantity = 1) => {
+  const addOrderToSession = async (sessionId, inventoryItemId, name, price, quantity = 1, options = {}) => {
     try {
-      const res = await axios.post(`/sessions/${sessionId}/add_order/`, {
-        inventoryItemId,
-        name,
-        price,
+      const payload = {
         quantity,
-      });
+        ...(inventoryItemId ? { inventoryItemId } : {}),
+        ...(name ? { name } : {}),
+        ...(price !== undefined && price !== null ? { price } : {}),
+        ...(options?.note ? { note: String(options.note).trim() } : {}),
+        ...(options?.costPrice !== undefined && options?.costPrice !== null && options?.costPrice !== ''
+          ? { costPrice: options.costPrice }
+          : {}),
+        ...(options?.priceCurrency ? { priceCurrency: options.priceCurrency } : {}),
+      };
+      const res = await axios.post(`/sessions/${sessionId}/add_order/`, payload);
       setSessions(prev => prev.map(s => s.id === sessionId ? normalizeSession(res.data) : s));
       // Refresh inventory items to reflect stock change
       const itemList = await fetchList('/inventory-items/');
       const mappedCafe = itemList.map(item => normalizeCafeItem(item, currencySettings));
       setCafeItems(mappedCafe);
+      return true;
     } catch (e) {
       await showAlert(apiErrorMessage(e, 'Error adding order'), { title: t('dialog_error'), variant: 'danger' });
+      return false;
     }
   };
 
@@ -1719,6 +1868,7 @@ export const AppProvider = ({ children }) => {
         pricing_strategy: d.pricing_strategy || 'HOURLY',
         base_price: d.base_price || 0,
         color: d.color || '',
+        category: d.category || '',
         pricing_tiers: (d.pricing_tiers || []).map(tier => ({
           id: tier.id || '',
           label: (tier.label || '').trim(),
@@ -1748,9 +1898,10 @@ export const AppProvider = ({ children }) => {
         sale_price_currency: c.price_currency || 'USD',
         cost_price: c.cost_price || 0,
         cost_price_currency: c.cost_currency || 'USD',
-        category_code: 'CAFE',
-        quantity_in_stock: c.stock !== undefined ? c.stock : 0,
-        minimum_stock_level: c.minStock !== undefined ? c.minStock : 0,
+        category_code: c.categoryCode || 'CAFE',
+        quantity_in_stock: c.trackStock === false ? 0 : (c.stock !== undefined ? c.stock : 0),
+        minimum_stock_level: c.trackStock === false ? 0 : (c.minStock !== undefined ? c.minStock : 0),
+        track_stock: c.trackStock !== false,
         is_active: c.isActive !== false,
       }));
 
@@ -1773,19 +1924,51 @@ export const AppProvider = ({ children }) => {
     }
   };
 
+  const createInventoryCategory = async ({ name, code }) => {
+    try {
+      const res = await axios.post('/inventory-categories/', { name, code });
+      setInventoryCategories(prev => [...prev, res.data].sort((a, b) => a.name.localeCompare(b.name)));
+      return res.data;
+    } catch (e) {
+      await showAlert(apiErrorMessage(e, 'Error creating category'), { title: t('dialog_error'), variant: 'danger' });
+      return null;
+    }
+  };
+
+  const deleteInventoryCategory = async (category) => {
+    if (!category?.id) return false;
+    const confirmed = await showConfirm({
+      title: t('dialog_delete'),
+      message: t('confirm_delete_category').replace('{name}', category.name),
+      confirmText: t('dialog_delete'),
+      variant: 'danger',
+    });
+    if (!confirmed) return false;
+    try {
+      await axios.delete(`/inventory-categories/${category.id}/`);
+      setInventoryCategories(prev => prev.filter(c => c.id !== category.id));
+      return true;
+    } catch (e) {
+      await showAlert(apiErrorMessage(e, 'Error deleting category'), { title: t('dialog_error'), variant: 'danger' });
+      return false;
+    }
+  };
+
   const saveInventoryItems = async (items) => {
     try {
       const categories = await fetchList('/inventory-categories/');
-      let cafeCategory = categories.find((category) => category.code === 'CAFE');
+      let defaultCategory = categories.find((category) => category.code === 'CAFE') || categories[0];
       const canEditPricing = isOwnerUser(currentUser);
-      if (!cafeCategory && canEditPricing) {
+      if (!defaultCategory && canEditPricing) {
         const categoryRes = await axios.post('/inventory-categories/', { name: 'Cafe', code: 'CAFE' });
-        cafeCategory = categoryRes.data;
+        defaultCategory = categoryRes.data;
       }
 
       const savedItems = [];
       for (const item of items) {
         if (!canEditPricing && !item.id) continue;
+        const trackStock = item.trackStock !== false;
+        const resolvedCategoryId = item.categoryId || defaultCategory?.id;
         const payload = canEditPricing
           ? {
               name: item.name,
@@ -1793,10 +1976,11 @@ export const AppProvider = ({ children }) => {
               sale_price_currency: item.price_currency || item.original_price_currency || 'USD',
               cost_price: item.cost_price || 0,
               cost_price_currency: item.cost_currency || item.original_cost_currency || 'USD',
-              quantity_in_stock: item.stock ?? 0,
-              minimum_stock_level: item.minStock ?? 0,
+              quantity_in_stock: trackStock ? (item.stock ?? 0) : 0,
+              minimum_stock_level: trackStock ? (item.minStock ?? 0) : 0,
+              track_stock: trackStock,
               is_active: item.id ? item.isActive !== false : true,
-              category: cafeCategory.id,
+              category: resolvedCategoryId,
             }
           : { quantity_in_stock: item.stock ?? 0 };
 
@@ -1891,14 +2075,15 @@ export const AppProvider = ({ children }) => {
 
   return (
     <AppContext.Provider value={{
-      sessions, devices, cafeItems, analytics, darkMode, isAuthenticated, hasCompletedSetup,
+      sessions, devices, cafeItems, inventoryCategories, analytics, darkMode, isAuthenticated, hasCompletedSetup,
       bootstrapStatus, users, auditLogs, currentUser, permissions, features, systemName, language,
       currencySettings, monthlyExpenseSettings, monthlyExpenses,
       toggleDarkMode, toggleLanguage, login, logout, bootstrapOwner, fetchBootstrapStatus, completeSetup, resetSetup,
-      addSession, endSession, deleteSession, togglePauseSession,
+      addSession, bulkStartSessions, endSession, deleteSession, togglePauseSession,
       extendSession, convertSessionToOpen, transferSessionStation, changeSessionTier,
       addOrderToSession, removeOrderFromSession, checkAutoEnd, saveSettings,
       saveMonthlyExpenseSettings, saveMonthlyExpense, saveCurrencySettings, correctSession,
+      createInventoryCategory, deleteInventoryCategory,
       saveInventoryItems, deleteInventoryItem, isStationActive, makeDirectSale, addUser, updateUser, deleteUser, updateOwnProfile, clearAuditLogs,
       clearAllActivity,
       fetchData,

@@ -18,6 +18,7 @@ const getDefaultDevices = (language) => [
     pricing_strategy: 'HOURLY',
     base_price: 3.0,
     color: 'blue',
+    category: 'PC',
     pricing_tiers: [],
   },
   {
@@ -28,6 +29,7 @@ const getDefaultDevices = (language) => [
     pricing_strategy: 'HOURLY',
     base_price: 5.0,
     color: 'rose',
+    category: 'CONSOLE',
     pricing_tiers: [],
   },
 ];
@@ -124,23 +126,25 @@ const DeviceStep = ({
 }) => {
   const isRtl = language === 'ar';
 
-  const addDevice = () => {
-    let newId = 'NEW';
+  const addDevice = (preset = null) => {
+    const baseId = preset?.id || 'NEW';
+    let newId = baseId;
     let c = 1;
     while (devices.some((d) => d.id === newId)) {
-      newId = `NEW${c}`;
+      newId = `${baseId}${c}`;
       c += 1;
     }
     setDevices((prev) => [
       ...prev,
       {
         id: newId,
-        name: t('new_device'),
-        prefix: 'ND-',
-        count: 1,
+        name: preset?.name || t('new_device'),
+        prefix: preset?.prefix || 'ND-',
+        count: preset?.count || 1,
         pricing_strategy: 'HOURLY',
-        base_price: 5.0,
-        color: '',
+        base_price: preset?.base_price ?? 5.0,
+        color: preset?.color || '',
+        category: preset?.category || 'OTHER',
         pricing_tiers: [],
       },
     ]);
@@ -243,7 +247,22 @@ const DeviceStep = ({
               </div>
             </div>
             <div className="grid grid-cols-3 gap-3 mb-3">
-              <div className="col-span-2">
+              <div>
+                <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">
+                  {t('device_category')}
+                </label>
+                <select
+                  value={d.category || 'OTHER'}
+                  onChange={(e) => update(i, 'category', e.target.value)}
+                  className="w-full px-2.5 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500/50"
+                >
+                  <option value="PC">{t('cat_PC')}</option>
+                  <option value="CONSOLE">{t('cat_CONSOLE')}</option>
+                  <option value="TABLE">{t('cat_TABLE')}</option>
+                  <option value="OTHER">{t('cat_OTHER')}</option>
+                </select>
+              </div>
+              <div>
                 <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">
                   {t('station_prefix')}
                 </label>
@@ -324,14 +343,67 @@ const DeviceStep = ({
         ))}
       </div>
 
-      <button
-        type="button"
-        onClick={addDevice}
-        className="mt-4 w-full py-2.5 rounded-xl border-2 border-dashed dark:border-gray-600 border-gray-300 dark:text-gray-400 text-gray-500 hover:border-indigo-500 hover:text-indigo-500 transition text-sm font-medium"
-      >
-        <i className="fas fa-plus me-2" />
-        {t('add_device')}
-      </button>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() =>
+            addDevice({
+              id: 'PC',
+              name: language === 'ar' ? '🖥️ كمبيوتر ألعاب' : '🖥️ Gaming PC',
+              prefix: 'PC-',
+              count: 5,
+              base_price: 3.0,
+              color: 'blue',
+              category: 'PC',
+            })
+          }
+          className="px-3 py-2 rounded-xl border dark:border-blue-500/40 border-blue-200 bg-blue-500/10 text-blue-600 dark:text-blue-300 text-xs font-bold hover:bg-blue-500/20 transition"
+        >
+          {t('preset_add_pc')}
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            addDevice({
+              id: 'PS5',
+              name: language === 'ar' ? '🎮 بلايستيشن 5' : '🎮 PlayStation 5',
+              prefix: 'PS-',
+              count: 4,
+              base_price: 5.0,
+              color: 'rose',
+              category: 'CONSOLE',
+            })
+          }
+          className="px-3 py-2 rounded-xl border dark:border-rose-500/40 border-rose-200 bg-rose-500/10 text-rose-600 dark:text-rose-300 text-xs font-bold hover:bg-rose-500/20 transition"
+        >
+          {t('preset_add_ps')}
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            addDevice({
+              id: 'BL',
+              name: language === 'ar' ? '🎱 بلياردو' : '🎱 Billiards',
+              prefix: 'BL-',
+              count: 2,
+              base_price: 6.0,
+              color: 'emerald',
+              category: 'TABLE',
+            })
+          }
+          className="px-3 py-2 rounded-xl border dark:border-emerald-500/40 border-emerald-200 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-500/20 transition"
+        >
+          {t('preset_add_billiards')}
+        </button>
+        <button
+          type="button"
+          onClick={() => addDevice()}
+          className="px-3 py-2 rounded-xl border-2 border-dashed dark:border-gray-600 border-gray-300 dark:text-gray-400 text-gray-500 hover:border-indigo-500 hover:text-indigo-500 transition text-xs font-bold"
+        >
+          <i className="fas fa-plus me-1.5" />
+          {t('add_device')}
+        </button>
+      </div>
 
       <button
         type="button"
@@ -522,8 +594,11 @@ const SystemStep = ({
 const CafeStep = ({ cafeItems, setCafeItems, onNext, onBack, showAlert, language, t }) => {
   const isRtl = language === 'ar';
 
-  const add = () =>
-    setCafeItems((prev) => [...prev, { name: '', price: 1.0, cost_price: 0.5, stock: 50, minStock: 5 }]);
+  const add = (trackStock = true) =>
+    setCafeItems((prev) => [
+      ...prev,
+      { name: '', price: 1.0, cost_price: 0.5, stock: trackStock ? 50 : 0, minStock: trackStock ? 5 : 0, trackStock },
+    ]);
   const update = (i, field, val) =>
     setCafeItems((prev) => prev.map((c, idx) => (idx === i ? { ...c, [field]: val } : c)));
   const remove = (i) => setCafeItems((prev) => prev.filter((_, idx) => idx !== i));
@@ -596,22 +671,25 @@ const CafeStep = ({ cafeItems, setCafeItems, onNext, onBack, showAlert, language
               type="number"
               step="1"
               min="0"
-              value={c.stock}
-              placeholder={t('stock')}
+              disabled={c.trackStock === false}
+              value={c.trackStock === false ? '' : c.stock}
+              placeholder={c.trackStock === false ? t('open_stock_short') : t('stock')}
               onChange={(e) => update(i, 'stock', parseInt(e.target.value, 10) || 0)}
-              className="col-span-5 sm:col-span-2 px-2 py-2 rounded-lg border text-[11px] font-mono dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-amber-500/50"
+              className="col-span-5 sm:col-span-2 px-2 py-2 rounded-lg border text-[11px] font-mono dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-amber-500/50 disabled:opacity-50"
               title={t('stock_quantity')}
             />
-            <input
-              type="number"
-              step="1"
-              min="0"
-              value={c.minStock ?? 0}
-              placeholder={t('min_stock')}
-              onChange={(e) => update(i, 'minStock', parseInt(e.target.value, 10) || 0)}
-              className="col-span-5 sm:col-span-1 px-2 py-2 rounded-lg border text-[11px] font-mono dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-amber-500/50"
-              title={t('minimum_stock')}
-            />
+            <button
+              type="button"
+              onClick={() => update(i, 'trackStock', c.trackStock === false)}
+              title={c.trackStock === false ? t('made_to_order') : t('tracked_stock')}
+              className={`col-span-5 sm:col-span-1 py-2 px-1.5 rounded-lg text-[10px] font-bold transition ${
+                c.trackStock === false
+                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                  : 'bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
+              }`}
+            >
+              <i className={`fas ${c.trackStock === false ? 'fa-mug-hot' : 'fa-box'}`} />
+            </button>
             <div className="col-span-2 sm:col-span-1 flex justify-end">
               <button
                 type="button"
@@ -630,14 +708,24 @@ const CafeStep = ({ cafeItems, setCafeItems, onNext, onBack, showAlert, language
         )}
       </div>
 
-      <button
-        type="button"
-        onClick={add}
-        className="mt-4 w-full py-2.5 rounded-xl border-2 border-dashed dark:border-gray-600 border-gray-300 dark:text-gray-400 text-gray-500 hover:border-amber-500 hover:text-amber-500 transition text-sm font-medium"
-      >
-        <i className="fas fa-plus me-2" />
-        {t('add_item')}
-      </button>
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => add(true)}
+          className="py-2.5 rounded-xl border-2 border-dashed dark:border-gray-600 border-gray-300 dark:text-gray-400 text-gray-500 hover:border-amber-500 hover:text-amber-500 transition text-xs font-bold"
+        >
+          <i className="fas fa-box me-1.5" />
+          + {t('tracked_stock')}
+        </button>
+        <button
+          type="button"
+          onClick={() => add(false)}
+          className="py-2.5 rounded-xl border-2 border-dashed dark:border-emerald-500/40 border-emerald-300 text-emerald-600 dark:text-emerald-400 hover:border-emerald-500 transition text-xs font-bold"
+        >
+          <i className="fas fa-mug-hot me-1.5" />
+          + {t('made_to_order')}
+        </button>
+      </div>
 
       <div className="mt-6 flex gap-3">
         <button
