@@ -76,7 +76,6 @@ const StatPill = ({ label, value, color }) => (
 const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
   const {
     devices,
-    cafeItems,
     monthlyExpenseSettings,
     monthlyExpenses,
     saveSettings,
@@ -124,7 +123,16 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
   }, [visible, devices, monthlyExpenseSettings, monthlyExpenses, expenseMonth, canFullConfig, canManageUsers, canViewLogs]);
 
   const updateDevice = (index, field, value) =>
-    setTempDevices(prev => prev.map((d, i) => i === index ? { ...d, [field]: value } : d));
+    setTempDevices(prev => prev.map((d, i) => {
+      if (i !== index) return d;
+      const next = { ...d, [field]: value };
+      if (field === 'category' && value !== 'CONSOLE') {
+        next.pricing_tiers = (d.pricing_tiers || []).filter(
+          tier => (tier.id || '').toLowerCase() !== 'multi'
+        );
+      }
+      return next;
+    }));
 
   const updateDeviceStation = (deviceIndex, stationCode, field, value) =>
     setTempDevices(prev => prev.map((device, index) => {
@@ -145,11 +153,20 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
   const addDevice = () => {
     let newId = 'NEW';
     let counter = 1;
-    while (tempDevices.some(d => d.id === newId)) { newId = `NEW${counter}`; counter++; }
+    while (tempDevices.some(d => d.id.toUpperCase() === newId)) {
+      newId = `NEW${counter}`;
+      counter++;
+    }
+    let newPrefix = 'ND-';
+    let pCounter = 1;
+    while (tempDevices.some(d => (d.prefix || '').toUpperCase() === newPrefix.toUpperCase())) {
+      newPrefix = `ND${pCounter}-`;
+      pCounter++;
+    }
     const newIndex = tempDevices.length;
     setTempDevices(prev => [
       ...prev,
-      { id: newId, name: t('new_device'), prefix: 'ND-', count: 1, stations: [], pricing_strategy: 'HOURLY', base_price: 5.00, color: '', category: 'OTHER', pricing_tiers: [] },
+      { id: newId, name: t('new_device'), prefix: newPrefix, count: 1, stations: [], pricing_strategy: 'HOURLY', base_price: 5.00, color: '', category: 'OTHER', pricing_tiers: [] },
     ]);
     setExpandedDevice(newIndex);
   };
@@ -162,15 +179,25 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
 
   const handleSave = async () => {
     const deviceIds = new Set();
-    const sanitizedDevices = tempDevices.map(d => ({
-      ...d,
-      id: (d.id || '').trim(),
-      count: d.count <= 0 || isNaN(d.count) ? 1 : d.count,
-    }));
+    const devicePrefixes = new Set();
+    const sanitizedDevices = tempDevices.map(d => {
+      const parsedCount = parseInt(d.count, 10);
+      return {
+        ...d,
+        id: (d.id || '').trim(),
+        prefix: (d.prefix || '').trim(),
+        count: !parsedCount || parsedCount <= 0 ? 1 : parsedCount,
+      };
+    });
     for (let d of sanitizedDevices) {
       if (!d.id || !d.name || !d.prefix) { await showAlert(t('settings_devices_required')); return; }
       if (deviceIds.has(d.id.toLowerCase())) { await showAlert(t('settings_duplicate_device').replace('{id}', d.id)); return; }
       deviceIds.add(d.id.toLowerCase());
+      if (devicePrefixes.has(d.prefix.toLowerCase())) {
+        await showAlert(t('settings_duplicate_prefix').replace('{prefix}', d.prefix));
+        return;
+      }
+      devicePrefixes.add(d.prefix.toLowerCase());
       for (let tier of (d.pricing_tiers || [])) {
         if (!(tier.label || '').trim() || Number(tier.price) < 0 || Number.isNaN(Number(tier.price))) {
           await showAlert(t('tier_label_required'));
@@ -182,7 +209,7 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
     const devicesChanged =
       JSON.stringify(deviceSnapshot(sanitizedDevices)) !== JSON.stringify(deviceSnapshot(devices));
     if (devicesChanged) {
-      const saved = await saveSettings(sanitizedDevices, cafeItems, undefined, null);
+      const saved = await saveSettings(sanitizedDevices, null, undefined, null);
       if (!saved) return;
     }
 
@@ -638,13 +665,43 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
                                       />
                                     </FieldGroup>
                                     <FieldGroup label={t('count')} col="">
-                                      <input
-                                        type="number"
-                                        min="1"
-                                        value={d.count}
-                                        onChange={e => updateDevice(index, 'count', parseInt(e.target.value) || 1)}
-                                        className={inputClass}
-                                      />
+                                      <div className="flex items-center gap-1.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => updateDevice(index, 'count', Math.max(1, (parseInt(d.count, 10) || 1) - 1))}
+                                          className="w-10 h-10 shrink-0 rounded-lg border dark:border-gray-700 border-gray-200 dark:bg-gray-900 bg-gray-50 hover:bg-gray-100 dark:hover:bg-gray-800 font-bold text-gray-600 dark:text-gray-300"
+                                        >
+                                          −
+                                        </button>
+                                        <input
+                                          type="number"
+                                          min="1"
+                                          value={d.count}
+                                          onChange={e => {
+                                            const raw = e.target.value;
+                                            if (raw === '') {
+                                              updateDevice(index, 'count', '');
+                                              return;
+                                            }
+                                            const parsed = parseInt(raw, 10);
+                                            if (!Number.isNaN(parsed)) {
+                                              updateDevice(index, 'count', Math.max(0, parsed));
+                                            }
+                                          }}
+                                          onBlur={() => {
+                                            const parsed = parseInt(d.count, 10);
+                                            if (!parsed || parsed < 1) updateDevice(index, 'count', 1);
+                                          }}
+                                          className={`${inputClass} text-center font-mono`}
+                                        />
+                                        <button
+                                          type="button"
+                                          onClick={() => updateDevice(index, 'count', (parseInt(d.count, 10) || 0) + 1)}
+                                          className="w-10 h-10 shrink-0 rounded-lg border dark:border-gray-700 border-gray-200 dark:bg-gray-900 bg-gray-50 hover:bg-gray-100 dark:hover:bg-gray-800 font-bold text-gray-600 dark:text-gray-300"
+                                        >
+                                          +
+                                        </button>
+                                      </div>
                                     </FieldGroup>
                                   </div>
                                   <div className="mt-4 space-y-4">
@@ -656,6 +713,7 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
                                     <PricingTiersEditor
                                       tiers={d.pricing_tiers || []}
                                       basePrice={d.base_price}
+                                      category={d.category || 'OTHER'}
                                       onChange={nextTiers => updateDevice(index, 'pricing_tiers', nextTiers)}
                                       language={language}
                                       t={t}

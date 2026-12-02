@@ -11,9 +11,12 @@ from api.models import (
     ResourceUnit,
     InventoryCategory,
     InventoryItem,
+    Session,
     AuditLog,
 )
 from api.models.resource_model import (
+    filter_pricing_tiers_for_category,
+    infer_device_category,
     normalize_device_category,
     normalize_device_color,
     normalize_pricing_tiers,
@@ -91,6 +94,14 @@ class BulkSetupView(APIView):
             elif existing_type and (existing_type.metadata or {}).get("category"):
                 metadata["category"] = existing_type.get_category()
 
+            resolved_category = metadata.get("category") or infer_device_category(
+                item["code"], item.get("name", item["code"])
+            )
+            if "pricing_tiers" in metadata:
+                metadata["pricing_tiers"] = filter_pricing_tiers_for_category(
+                    metadata["pricing_tiers"], resolved_category
+                )
+
             obj, created = ResourceType.objects.update_or_create(
                 code=item["code"],
                 defaults={
@@ -141,11 +152,40 @@ class BulkSetupView(APIView):
         ResourceType.objects.exclude(code__in=incoming_type_codes).update(is_active=False)
 
         # ─── Resource Units ───────────────────────────────────────────────────
+        seen_unit_codes = set()
+        for item in resource_units:
+            code = str(item.get("code") or "").strip()
+            if not code:
+                raise serializers.ValidationError({"resource_units": "Every station must have a code."})
+            if code in seen_unit_codes:
+                raise serializers.ValidationError(
+                    {"resource_units": f"Duplicate station code '{code}'. Make sure each device type uses a unique prefix."}
+                )
+            seen_unit_codes.add(code)
+
+        incoming_unit_codes = [str(item["code"]).strip() for item in resource_units]
+        units_to_deactivate = ResourceUnit.objects.exclude(code__in=incoming_unit_codes).filter(is_active=True)
+        active_blocking = list(
+            Session.objects.filter(resource_unit__in=units_to_deactivate, end_time__isnull=True)
+            .values_list("resource_unit__code", flat=True)
+            .distinct()
+        )
+        if active_blocking:
+            raise serializers.ValidationError(
+                {
+                    "resource_units": (
+                        f"Cannot remove stations with active running sessions: {', '.join(active_blocking)}. "
+                        "End those sessions first."
+                    )
+                }
+            )
+
         for item in resource_units:
             resource_type = type_map[item["resource_type_code"]]
-            existing_unit = ResourceUnit.objects.filter(code=item["code"]).first()
+            code = str(item["code"]).strip()
+            existing_unit = ResourceUnit.objects.filter(code=code).first()
             ResourceUnit.objects.update_or_create(
-                code=item["code"],
+                code=code,
                 defaults={
                     "resource_type": resource_type,
                     "display_name": item.get("display_name", ""),
@@ -158,81 +198,91 @@ class BulkSetupView(APIView):
                 }
             )
 
-        incoming_unit_codes = [item["code"] for item in resource_units]
         ResourceUnit.objects.exclude(code__in=incoming_unit_codes).update(is_active=False)
 
         # ─── Inventory ────────────────────────────────────────────────────────
-        category_map = {}
-        for item in inventory_categories:
-            category, _ = InventoryCategory.objects.update_or_create(
-                code=item["code"],
-                defaults={"name": item["name"]}
-            )
-            category_map[category.code] = category
-
-        incoming_item_names = [item["name"] for item in inventory_items]
-        currency_settings = get_currency_settings()
-        for item in inventory_items:
-            category = category_map[item["category_code"]]
-            existing_item = InventoryItem.objects.filter(
-                category=category, name=item["name"]
-            ).first()
-            old_p = Decimal(str(existing_item.sale_price)) if existing_item else None
-            sale_currency = item.get("sale_price_currency", BASE_CURRENCY)
-            cost_currency = item.get("cost_price_currency", BASE_CURRENCY)
-            try:
-                sale_price_usd = convert_money(
-                    item.get("sale_price", 0),
-                    sale_currency,
-                    BASE_CURRENCY,
-                    settings=currency_settings,
+        sync_inventory = request.data.get("sync_inventory", True)
+        if sync_inventory and (inventory_categories or inventory_items):
+            category_map = {}
+            for item in inventory_categories:
+                category, _ = InventoryCategory.objects.update_or_create(
+                    code=item["code"],
+                    defaults={"name": item["name"]}
                 )
-                cost_price_usd = convert_money(
-                    item.get("cost_price", 0),
-                    cost_currency,
-                    BASE_CURRENCY,
-                    settings=currency_settings,
-                )
-            except DjangoValidationError as exc:
-                raise serializers.ValidationError({"inventory_items": exc.message})
+                category_map[category.code] = category
 
-            obj, created = InventoryItem.objects.update_or_create(
-                category=category,
-                name=item["name"],
-                defaults={
-                    "sku": item.get("sku", ""),
-                    "sale_price": sale_price_usd,
-                    "cost_price": cost_price_usd,
-                    "original_price_currency": sale_currency.strip().upper(),
-                    "original_price_amount": item.get("sale_price", 0),
-                    "original_cost_currency": cost_currency.strip().upper(),
-                    "original_cost_amount": item.get("cost_price", 0),
-                    "quantity_in_stock": item.get("quantity_in_stock", 0),
-                    "minimum_stock_level": item.get("minimum_stock_level", 0),
-                    "track_stock": bool(item.get("track_stock", True)),
-                    "is_active": item.get("is_active", True),
-                    "metadata": item.get("metadata", {}),
-                }
-            )
-            if not created and "sale_price" in item:
-                new_p = Decimal(str(item["sale_price"]))
-                if old_p != new_p:
-                    AuditLog.objects.create(
-                        user=request.user,
-                        action_type=AuditLog.ACTION_UPDATE,
-                        resource_type="Inventory Pricing",
-                        resource_name=obj.name,
-                        description=f"System update: Price changed from {old_p} to {new_p}",
-                        metadata={
-                            "inventory_item_id": obj.id,
-                            "old_price": str(old_p),
-                            "new_price": str(new_p),
-                            "source": "bulk_setup",
-                        },
+            incoming_item_names = [item["name"] for item in inventory_items]
+            currency_settings = get_currency_settings()
+            for item in inventory_items:
+                cat_code = item.get("category_code") or "CAFE"
+                category = category_map.get(cat_code)
+                if not category:
+                    category = InventoryCategory.objects.filter(code=cat_code).first()
+                    if not category:
+                        category, _ = InventoryCategory.objects.get_or_create(
+                            code=cat_code,
+                            defaults={"name": cat_code.replace("_", " ").title()},
+                        )
+                    category_map[category.code] = category
+                existing_item = InventoryItem.objects.filter(
+                    category=category, name=item["name"]
+                ).first()
+                old_p = Decimal(str(existing_item.sale_price)) if existing_item else None
+                sale_currency = item.get("sale_price_currency", BASE_CURRENCY)
+                cost_currency = item.get("cost_price_currency", BASE_CURRENCY)
+                try:
+                    sale_price_usd = convert_money(
+                        item.get("sale_price", 0),
+                        sale_currency,
+                        BASE_CURRENCY,
+                        settings=currency_settings,
                     )
+                    cost_price_usd = convert_money(
+                        item.get("cost_price", 0),
+                        cost_currency,
+                        BASE_CURRENCY,
+                        settings=currency_settings,
+                    )
+                except DjangoValidationError as exc:
+                    raise serializers.ValidationError({"inventory_items": exc.message})
 
-        InventoryItem.objects.filter(category__in=category_map.values()).exclude(
-            name__in=incoming_item_names
-        ).update(is_active=False)
+                obj, created = InventoryItem.objects.update_or_create(
+                    category=category,
+                    name=item["name"],
+                    defaults={
+                        "sku": item.get("sku", ""),
+                        "sale_price": sale_price_usd,
+                        "cost_price": cost_price_usd,
+                        "original_price_currency": sale_currency.strip().upper(),
+                        "original_price_amount": item.get("sale_price", 0),
+                        "original_cost_currency": cost_currency.strip().upper(),
+                        "original_cost_amount": item.get("cost_price", 0),
+                        "quantity_in_stock": item.get("quantity_in_stock", 0),
+                        "minimum_stock_level": item.get("minimum_stock_level", 0),
+                        "track_stock": bool(item.get("track_stock", True)),
+                        "is_active": item.get("is_active", True),
+                        "metadata": item.get("metadata", {}),
+                    }
+                )
+                if not created and "sale_price" in item:
+                    new_p = Decimal(str(item["sale_price"]))
+                    if old_p != new_p:
+                        AuditLog.objects.create(
+                            user=request.user,
+                            action_type=AuditLog.ACTION_UPDATE,
+                            resource_type="Inventory Pricing",
+                            resource_name=obj.name,
+                            description=f"System update: Price changed from {old_p} to {new_p}",
+                            metadata={
+                                "inventory_item_id": obj.id,
+                                "old_price": str(old_p),
+                                "new_price": str(new_p),
+                                "source": "bulk_setup",
+                            },
+                        )
+
+            InventoryItem.objects.filter(category__in=category_map.values()).exclude(
+                name__in=incoming_item_names
+            ).update(is_active=False)
 
         return Response({"message": "Bulk setup synced successfully"})

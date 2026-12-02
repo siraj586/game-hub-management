@@ -113,6 +113,14 @@ def normalize_pricing_tiers(tiers):
     return normalized
 
 
+def filter_pricing_tiers_for_category(tiers, category):
+    """4-controller (multi) mode only applies to consoles."""
+    resolved = category or DEVICE_CATEGORY_OTHER
+    if resolved == DEVICE_CATEGORY_CONSOLE:
+        return list(tiers or [])
+    return [t for t in (tiers or []) if str(t.get("id") or "").lower() != "multi"]
+
+
 class ResourceType(models.Model):
     PRICING_HOURLY = "HOURLY"
     PRICING_FIXED = "FIXED"
@@ -159,7 +167,8 @@ class ResourceType(models.Model):
         if not isinstance(raw, list):
             return []
         try:
-            return normalize_pricing_tiers(raw)
+            normalized = normalize_pricing_tiers(raw)
+            return filter_pricing_tiers_for_category(normalized, self.get_category())
         except ValidationError:
             return []
 

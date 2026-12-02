@@ -180,7 +180,7 @@ const InventoryManager = ({ embedded = false }) => {
       name: item.name.trim(),
       categoryId: item.categoryId || defaultCategoryId,
       price: Math.max(0, Number(item.price || 0)),
-      cost_price: Math.max(0, Number(item.cost_price || 0)),
+      cost_price: item.trackStock === false ? 0 : Math.max(0, Number(item.cost_price || 0)),
       stock: item.trackStock === false ? 0 : Math.max(0, Number(item.stock || 0)),
       minStock: item.trackStock === false ? 0 : Math.max(0, Number(item.minStock || 0)),
       trackStock: item.trackStock !== false,
@@ -627,70 +627,72 @@ const InventoryManager = ({ embedded = false }) => {
                 </label>
               </div>
 
-              <div className="grid grid-cols-[0.9fr_1fr] gap-2">
-                <label className="block">
-                  <span className="block text-[11px] font-bold uppercase text-gray-400 mb-1">
-                    {t('currency')}
-                  </span>
-                  <select
-                    value={selectedItem.cost_currency || 'USD'}
-                    onChange={(event) => updateItem('cost_currency', event.target.value)}
-                    disabled={!canEditCatalog}
-                    className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-900 bg-gray-50 dark:border-gray-700 border-gray-200 dark:text-white disabled:opacity-60"
-                  >
-                    {currencyOptions.map((option) => (
-                      <option key={option.code} value={option.code}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block">
-                  <span className="block text-[11px] font-bold uppercase text-gray-400 mb-1">
-                    {t('cost_price')}
-                  </span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={selectedItem.cost_price}
-                    onChange={(event) => updateItem('cost_price', event.target.value)}
-                    disabled={!canEditCatalog}
-                    className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-900 bg-gray-50 dark:border-gray-700 border-gray-200 dark:text-white disabled:opacity-60"
-                  />
-                </label>
-              </div>
-
               {selectedItem.trackStock !== false ? (
-                <div className="grid grid-cols-2 gap-2">
-                  <label className="block">
-                    <span className="block text-[11px] font-bold uppercase text-gray-400 mb-1">
-                      {t('stock')}
-                    </span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      value={selectedItem.stock}
-                      onChange={(event) => updateItem('stock', event.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border text-sm font-mono dark:bg-gray-900 bg-gray-50 dark:border-gray-700 border-gray-200 dark:text-white"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="block text-[11px] font-bold uppercase text-gray-400 mb-1">
-                      {t('min_stock')}
-                    </span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      value={selectedItem.minStock}
-                      onChange={(event) => updateItem('minStock', event.target.value)}
-                      disabled={!canEditCatalog}
-                      className="w-full px-3 py-2 rounded-lg border text-sm font-mono dark:bg-gray-900 bg-gray-50 dark:border-gray-700 border-gray-200 dark:text-white disabled:opacity-60"
-                    />
-                  </label>
-                </div>
+                <>
+                  <div className="grid grid-cols-[0.9fr_1fr] gap-2">
+                    <label className="block">
+                      <span className="block text-[11px] font-bold uppercase text-gray-400 mb-1">
+                        {t('currency')}
+                      </span>
+                      <select
+                        value={selectedItem.cost_currency || 'USD'}
+                        onChange={(event) => updateItem('cost_currency', event.target.value)}
+                        disabled={!canEditCatalog}
+                        className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-900 bg-gray-50 dark:border-gray-700 border-gray-200 dark:text-white disabled:opacity-60"
+                      >
+                        {currencyOptions.map((option) => (
+                          <option key={option.code} value={option.code}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block">
+                      <span className="block text-[11px] font-bold uppercase text-gray-400 mb-1">
+                        {t('cost_price')}
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={selectedItem.cost_price}
+                        onChange={(event) => updateItem('cost_price', event.target.value)}
+                        disabled={!canEditCatalog}
+                        className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-900 bg-gray-50 dark:border-gray-700 border-gray-200 dark:text-white disabled:opacity-60"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="block">
+                      <span className="block text-[11px] font-bold uppercase text-gray-400 mb-1">
+                        {t('stock')}
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={selectedItem.stock}
+                        onChange={(event) => updateItem('stock', event.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border text-sm font-mono dark:bg-gray-900 bg-gray-50 dark:border-gray-700 border-gray-200 dark:text-white"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="block text-[11px] font-bold uppercase text-gray-400 mb-1">
+                        {t('min_stock')}
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={selectedItem.minStock}
+                        onChange={(event) => updateItem('minStock', event.target.value)}
+                        disabled={!canEditCatalog}
+                        className="w-full px-3 py-2 rounded-lg border text-sm font-mono dark:bg-gray-900 bg-gray-50 dark:border-gray-700 border-gray-200 dark:text-white disabled:opacity-60"
+                      />
+                    </label>
+                  </div>
+                </>
               ) : (
                 <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300 flex items-start gap-2">
                   <i className="fas fa-mug-hot mt-0.5 shrink-0" />

@@ -109,9 +109,10 @@ const AnalyticsPage = () => {
   const activeSessions = sessions.filter((s) => !s.endTime);
   const activeAnalytics = filteredAnalytics || analytics;
   const dailyBreakdown = activeAnalytics?.dailyBreakdown || [];
-  const detail = activeAnalytics?.detail || { sessions: [], sales: [] };
+  const detail = activeAnalytics?.detail || { sessions: [], sales: [], sessionSales: [] };
   const detailSessions = detail.sessions || [];
   const detailSales = detail.sales || [];
+  const detailSessionSales = detail.sessionSales || [];
   const todayRevenue = activeAnalytics ? (activeAnalytics.revenueUsd ?? activeAnalytics.completedRevenue ?? 0) : 0;
   const todayRate = activeAnalytics?.todayRate ?? null;
   const unknownCount = activeAnalytics?.unknownTransactionCount ?? 0;
@@ -481,6 +482,102 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
         />
       </div>
 
+      {/* ── Sales Breakdown: Tracked Inventory vs Made-to-Order Café ── */}
+      {analyticsSource !== 'sessions' &&
+        (analyticsSource === 'sales' ||
+          Number(activeAnalytics?.madeToOrderRevenue || 0) > 0 ||
+          Number(activeAnalytics?.trackedSalesRevenue || 0) > 0) && (
+          <div className="rounded-xl p-4 sm:p-5 dark:bg-gray-800/80 bg-white border dark:border-gray-700 border-gray-200 shadow-sm space-y-4">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h3 className="text-xs font-black uppercase tracking-widest dark:text-gray-400 text-gray-500 flex items-center gap-2">
+                <i className="fas fa-chart-pie text-amber-500" />
+                {t('sales_breakdown_title')}
+              </h3>
+              <span className="text-xs font-bold text-gray-400">
+                {t('total')}: {formatUsd(activeAnalytics?.totalCafeRevenue || 0)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {/* Tracked Packaged Inventory Box */}
+              <div className="rounded-xl border dark:border-indigo-500/30 border-indigo-200 bg-indigo-500/5 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-black text-indigo-600 dark:text-indigo-300 flex items-center gap-1.5">
+                    <i className="fas fa-box" />
+                    {t('tracked_products_title')}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-lg dark:bg-gray-900/60 bg-white p-2.5 border dark:border-gray-700/60 border-gray-200">
+                    <p className="text-[10px] font-bold uppercase text-gray-400">{t('revenue')}</p>
+                    <p className="text-sm sm:text-base font-black text-emerald-500 font-mono mt-0.5">
+                      {formatUsd(activeAnalytics?.trackedSalesRevenue || 0)}
+                    </p>
+                  </div>
+                  <div className="rounded-lg dark:bg-gray-900/60 bg-white p-2.5 border dark:border-gray-700/60 border-gray-200">
+                    <p className="text-[10px] font-bold uppercase text-gray-400">{t('capital')}</p>
+                    <p className="text-sm sm:text-base font-black text-rose-500 font-mono mt-0.5">
+                      {formatUsd(activeAnalytics?.trackedSalesCost || 0)}
+                    </p>
+                  </div>
+                  <div className="rounded-lg dark:bg-gray-900/60 bg-white p-2.5 border dark:border-gray-700/60 border-gray-200">
+                    <p className="text-[10px] font-bold uppercase text-gray-400">{t('tracked_net_profit')}</p>
+                    <p className="text-sm sm:text-base font-black text-indigo-500 font-mono mt-0.5">
+                      {formatUsd(activeAnalytics?.trackedSalesProfit || 0)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Made-to-Order Café Box */}
+              <div className="rounded-xl border dark:border-emerald-500/30 border-emerald-200 bg-emerald-500/5 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-xs font-black text-emerald-600 dark:text-emerald-300 flex items-center gap-1.5">
+                    <i className="fas fa-mug-hot" />
+                    {t('made_to_order_sales_title')}
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+                    {t('no_unit_cost_badge')}
+                  </span>
+                </div>
+
+                <div className="flex items-baseline justify-between gap-3 flex-wrap">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase text-gray-400">{t('gross_revenue')}</p>
+                    <p className="text-xl font-black text-emerald-500 font-mono">
+                      {formatUsd(activeAnalytics?.madeToOrderRevenue || 0)}
+                    </p>
+                  </div>
+                  <span className="text-xs font-bold px-2.5 py-1 rounded-lg dark:bg-gray-900/60 bg-white border dark:border-gray-700 border-gray-200 dark:text-gray-200 text-gray-700">
+                    {t('cups_orders_sold').replace('{count}', activeAnalytics?.madeToOrderQuantity || 0)}
+                  </span>
+                </div>
+
+                {(activeAnalytics?.topMadeToOrderItems || []).length > 0 ? (
+                  <div className="pt-2 border-t dark:border-emerald-500/20 border-emerald-200/70">
+                    <p className="text-[10px] font-bold uppercase text-gray-400 mb-1.5">
+                      {t('top_made_to_order')}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {activeAnalytics.topMadeToOrderItems.map((item) => (
+                        <span
+                          key={item.name}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold dark:bg-gray-900/70 bg-white border dark:border-gray-700 border-gray-200 dark:text-gray-200 text-gray-700"
+                        >
+                          <span>{item.quantity}× {item.name}</span>
+                          <span className="text-emerald-500 font-mono">{formatUsd(item.revenue)}</span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs text-gray-400">{t('no_made_to_order_sales')}</p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
       {/* ── Daily breakdown + Day detail ── */}
       <div className="grid grid-cols-1 xl:grid-cols-[0.95fr_1.05fr] gap-4">
 
@@ -635,7 +732,7 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
                 <span className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
                   effectiveDetailTab === 'sales' ? 'bg-white/20 text-white' : 'dark:bg-gray-700 bg-gray-200 dark:text-gray-300 text-gray-600'
                 }`}>
-                  {detailSales.length}
+                  {detailSales.length + detailSessionSales.length}
                 </span>
               </button>
             )}
@@ -789,59 +886,144 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
 
           {/* Sales tab */}
           {effectiveDetailTab === 'sales' && (
-            <div className="overflow-x-auto rounded-lg border dark:border-gray-700 border-gray-200">
-              {detailSales.length === 0 ? (
-                <div className="py-10 text-center text-sm text-gray-500">
+            <div className="space-y-3">
+              {(activeAnalytics?.standaloneSalesRevenue > 0 || activeAnalytics?.sessionSalesRevenue > 0) && (
+                <div className="flex flex-wrap gap-2 text-[11px] font-bold">
+                  <span className="px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300">
+                    <i className="fas fa-cash-register me-1" />
+                    {t('direct_counter_sales')}: {formatUsd(activeAnalytics.standaloneSalesRevenue || 0)}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-300">
+                    <i className="fas fa-mug-hot me-1" />
+                    {t('session_cafe_orders')}: {formatUsd(activeAnalytics.sessionSalesRevenue || 0)}
+                  </span>
+                </div>
+              )}
+
+              {detailSales.length === 0 && detailSessionSales.length === 0 ? (
+                <div className="rounded-lg border dark:border-gray-700 border-gray-200 py-10 text-center text-sm text-gray-500">
                   <i className="fas fa-shopping-cart text-2xl mb-2 block opacity-30" />
                   {t('no_sales_for_day')}
                 </div>
               ) : (
-                <table className="min-w-full text-xs">
-                  <thead className="dark:bg-gray-900 bg-gray-100 dark:text-gray-400 text-gray-600 uppercase tracking-wide">
-                    <tr>
-                      <th className="px-3 py-2.5 text-left">{t('time')}</th>
-                      <th className="px-3 py-2.5 text-left hidden sm:table-cell">{t('user')}</th>
-                      <th className="px-3 py-2.5 text-left">{t('products')}</th>
-                      <th className="px-3 py-2.5 text-right">{t('revenue')}</th>
-                      <th className="px-3 py-2.5 text-right hidden md:table-cell">{t('capital')}</th>
-                      <th className="px-3 py-2.5 text-right">{t('profit')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {detailSales.map((sale) => (
-                      <tr key={sale.id} className="border-t dark:border-gray-700 border-gray-200">
-                        <td className="px-3 py-2.5 whitespace-nowrap dark:text-gray-300 text-gray-700">
-                          <span className="font-mono text-gray-400">#{sale.id}</span>{' '}
-                          {new Date(sale.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                          <div className="text-gray-400 sm:hidden">{sale.username}</div>
-                        </td>
-                        <td className="px-3 py-2.5 dark:text-gray-300 text-gray-600 hidden sm:table-cell">
-                          {sale.username}
-                        </td>
-                        <td className="px-3 py-2.5 max-w-[200px] dark:text-gray-300 text-gray-700 truncate">
-                          {(sale.items || [])
-                            .map((item) => `${item.quantity}× ${item.name}${item.note ? ` (${item.note})` : ''}`)
-                            .join(', ') || '—'}
-                        </td>
-                        <td className="px-3 py-2.5 text-right">
-                          <div className="font-bold text-emerald-500">{formatUsd(sale.totalPrice)}</div>
-                          <div className="mt-1 flex justify-end">
-                            <PaymentBadge
-                              currency={sale.paymentCurrency}
-                              paidAmount={sale.paidAmount}
-                            />
-                          </div>
-                        </td>
-                        <td className="px-3 py-2.5 text-right text-rose-500 hidden md:table-cell">
-                          {formatUsd(sale.totalCost)}
-                        </td>
-                        <td className="px-3 py-2.5 text-right font-bold text-indigo-500">
-                          {formatUsd(sale.profit)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <>
+                  {detailSales.length > 0 && (
+                    <div className="overflow-x-auto rounded-lg border dark:border-gray-700 border-gray-200">
+                      <div className="px-3 py-2 text-[10px] font-black uppercase tracking-widest text-indigo-500 dark:bg-gray-900/60 bg-gray-50 border-b dark:border-gray-700 border-gray-200">
+                        <i className="fas fa-cash-register me-1.5" />
+                        {t('direct_counter_sales')} ({detailSales.length})
+                      </div>
+                      <table className="min-w-full text-xs">
+                        <thead className="dark:bg-gray-900 bg-gray-100 dark:text-gray-400 text-gray-600 uppercase tracking-wide">
+                          <tr>
+                            <th className="px-3 py-2.5 text-left">{t('time')}</th>
+                            <th className="px-3 py-2.5 text-left hidden sm:table-cell">{t('user')}</th>
+                            <th className="px-3 py-2.5 text-left">{t('products')}</th>
+                            <th className="px-3 py-2.5 text-right">{t('revenue')}</th>
+                            <th className="px-3 py-2.5 text-right hidden md:table-cell">{t('capital')}</th>
+                            <th className="px-3 py-2.5 text-right">{t('profit')}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {detailSales.map((sale) => (
+                            <tr key={sale.id} className="border-t dark:border-gray-700 border-gray-200">
+                              <td className="px-3 py-2.5 whitespace-nowrap dark:text-gray-300 text-gray-700">
+                                <span className="font-mono text-gray-400">#{sale.id}</span>{' '}
+                                {new Date(sale.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                <div className="text-gray-400 sm:hidden">{sale.username}</div>
+                              </td>
+                              <td className="px-3 py-2.5 dark:text-gray-300 text-gray-600 hidden sm:table-cell">
+                                {sale.username}
+                              </td>
+                              <td className="px-3 py-2.5 max-w-[200px] dark:text-gray-300 text-gray-700 truncate">
+                                {(sale.items || [])
+                                  .map((item) => `${item.quantity}× ${item.name}${item.note ? ` (${item.note})` : ''}`)
+                                  .join(', ') || '—'}
+                              </td>
+                              <td className="px-3 py-2.5 text-right">
+                                <div className="font-bold text-emerald-500">{formatUsd(sale.totalPrice)}</div>
+                                <div className="mt-1 flex justify-end">
+                                  <PaymentBadge
+                                    currency={sale.paymentCurrency}
+                                    paidAmount={sale.paidAmount}
+                                  />
+                                </div>
+                              </td>
+                              <td className="px-3 py-2.5 text-right text-rose-500 hidden md:table-cell">
+                                {sale.isAllMadeToOrder ? (
+                                  <span className="text-gray-400">—</span>
+                                ) : (
+                                  formatUsd(sale.totalCost)
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-bold text-indigo-500">
+                                {sale.isAllMadeToOrder ? (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 text-[10px]">
+                                    <i className="fas fa-mug-hot text-[9px]" />
+                                    {t('open_stock_short')}
+                                  </span>
+                                ) : (
+                                  formatUsd(sale.profit)
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {detailSessionSales.length > 0 && (
+                    <div className="overflow-x-auto rounded-lg border dark:border-gray-700 border-gray-200">
+                      <div className="px-3 py-2 text-[10px] font-black uppercase tracking-widest text-amber-500 dark:bg-gray-900/60 bg-gray-50 border-b dark:border-gray-700 border-gray-200">
+                        <i className="fas fa-mug-hot me-1.5" />
+                        {t('session_cafe_orders')} ({detailSessionSales.length})
+                      </div>
+                      <table className="min-w-full text-xs">
+                        <thead className="dark:bg-gray-900 bg-gray-100 dark:text-gray-400 text-gray-600 uppercase tracking-wide">
+                          <tr>
+                            <th className="px-3 py-2.5 text-left">{t('station')}</th>
+                            <th className="px-3 py-2.5 text-left">{t('products')}</th>
+                            <th className="px-3 py-2.5 text-right">{t('revenue')}</th>
+                            <th className="px-3 py-2.5 text-right hidden md:table-cell">{t('capital')}</th>
+                            <th className="px-3 py-2.5 text-right">{t('profit')}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {detailSessionSales.map((ord) => (
+                            <tr key={`so-${ord.id}`} className="border-t dark:border-gray-700 border-gray-200">
+                              <td className="px-3 py-2.5 whitespace-nowrap dark:text-gray-300 text-gray-700">
+                                <span className="font-mono font-bold">{ord.stationId}</span>
+                                <div className="text-[10px] text-gray-400 truncate max-w-[120px]">{ord.sessionName}</div>
+                              </td>
+                              <td className="px-3 py-2.5 dark:text-gray-300 text-gray-700">
+                                <span>
+                                  {ord.quantity}× {ord.name}
+                                  {ord.note ? <span className="text-gray-400 ms-1">({ord.note})</span> : null}
+                                </span>
+                                {ord.isMadeToOrder && (
+                                  <span className="ms-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 text-[9px] font-bold">
+                                    <i className="fas fa-mug-hot text-[8px]" />
+                                    {t('open_stock_short')}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-bold text-emerald-500">
+                                {formatUsd(ord.totalPrice)}
+                              </td>
+                              <td className="px-3 py-2.5 text-right text-rose-500 hidden md:table-cell">
+                                {ord.isMadeToOrder ? <span className="text-gray-400">—</span> : formatUsd(ord.totalCost)}
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-bold text-indigo-500">
+                                {ord.isMadeToOrder ? <span className="text-gray-400">—</span> : formatUsd(ord.profit)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}

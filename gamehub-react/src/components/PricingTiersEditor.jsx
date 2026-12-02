@@ -4,17 +4,25 @@ const inputClass =
 const isMultiTier = (tier) => (tier.id || '').toLowerCase() === 'multi';
 const isVipTier = (tier) => (tier.id || '').toLowerCase() === 'vip';
 
-const PricingTiersEditor = ({ tiers = [], basePrice = 0, onChange, language = 'en', t }) => {
+const PricingTiersEditor = ({
+  tiers = [],
+  basePrice = 0,
+  category = 'OTHER',
+  onChange,
+  language = 'en',
+  t,
+}) => {
   const safeTiers = Array.isArray(tiers) ? tiers : [];
   const base = Number(basePrice) || 0;
+  const allowMultiControllers = category === 'CONSOLE';
 
-  const multiTier = safeTiers.find(isMultiTier) || null;
+  const multiTier = allowMultiControllers ? (safeTiers.find(isMultiTier) || null) : null;
   const vipTier = safeTiers.find(isVipTier) || null;
   const customTiers = safeTiers.filter((tier) => !isMultiTier(tier) && !isVipTier(tier));
 
   const emit = (nextMulti, nextVip, nextCustom) => {
     const merged = [];
-    if (nextMulti) merged.push(nextMulti);
+    if (allowMultiControllers && nextMulti) merged.push(nextMulti);
     if (nextVip) merged.push(nextVip);
     merged.push(...nextCustom);
     onChange(merged);
@@ -85,43 +93,45 @@ const PricingTiersEditor = ({ tiers = [], basePrice = 0, onChange, language = 'e
         <p className="text-[11px] text-gray-400 mt-0.5">{t('pricing_tiers_hint')}</p>
       </div>
 
-      {/* One-time boolean toggles for 4 Controllers (Multi 4P) and VIP */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <div
-          className={`rounded-xl border p-3 transition ${
-            multiTier
-              ? 'border-indigo-400/60 bg-indigo-500/10'
-              : 'dark:border-gray-700 border-gray-200 dark:bg-gray-900/40 bg-white'
-          }`}
-        >
-          <label className="flex items-center justify-between gap-2 cursor-pointer">
-            <span className="text-xs font-bold dark:text-gray-200 text-gray-700 flex items-center gap-2">
-              <i className="fas fa-gamepad text-indigo-500" />
-              {t('enable_multi_4p')}
-            </span>
-            <input
-              type="checkbox"
-              checked={Boolean(multiTier)}
-              onChange={(e) => toggleMulti(e.target.checked)}
-              className="h-4 w-4 rounded text-indigo-600 focus:ring-indigo-500"
-            />
-          </label>
-          {multiTier && (
-            <div className="mt-2.5">
-              <label className="block text-[10px] font-bold text-gray-400 mb-1">
-                {t('tier_price')}
-              </label>
+      {/* One-time boolean toggles: 4 Controllers (only for CONSOLE) and VIP */}
+      <div className={`grid grid-cols-1 ${allowMultiControllers ? 'sm:grid-cols-2' : ''} gap-2.5`}>
+        {allowMultiControllers && (
+          <div
+            className={`rounded-xl border p-3 transition ${
+              multiTier
+                ? 'border-indigo-400/60 bg-indigo-500/10'
+                : 'dark:border-gray-700 border-gray-200 dark:bg-gray-900/40 bg-white'
+            }`}
+          >
+            <label className="flex items-center justify-between gap-2 cursor-pointer">
+              <span className="text-xs font-bold dark:text-gray-200 text-gray-700 flex items-center gap-2">
+                <i className="fas fa-gamepad text-indigo-500" />
+                {t('enable_multi_4p')}
+              </span>
               <input
-                type="number"
-                step="0.25"
-                min="0"
-                value={multiTier.price ?? ''}
-                onChange={(e) => updateMultiPrice(parseFloat(e.target.value) || 0)}
-                className={inputClass}
+                type="checkbox"
+                checked={Boolean(multiTier)}
+                onChange={(e) => toggleMulti(e.target.checked)}
+                className="h-4 w-4 rounded text-indigo-600 focus:ring-indigo-500"
               />
-            </div>
-          )}
-        </div>
+            </label>
+            {multiTier && (
+              <div className="mt-2.5">
+                <label className="block text-[10px] font-bold text-gray-400 mb-1">
+                  {t('tier_price')}
+                </label>
+                <input
+                  type="number"
+                  step="0.25"
+                  min="0"
+                  value={multiTier.price ?? ''}
+                  onChange={(e) => updateMultiPrice(parseFloat(e.target.value) || 0)}
+                  className={inputClass}
+                />
+              </div>
+            )}
+          </div>
+        )}
 
         <div
           className={`rounded-xl border p-3 transition ${

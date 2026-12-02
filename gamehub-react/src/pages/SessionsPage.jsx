@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { hasPermission } from '../utils/permissions';
+import { buildActiveSessionDisplayItems } from '../utils/groupSessions';
 import SessionForm from '../components/SessionForm';
 import ActiveSessionCard from '../components/ActiveSessionCard';
+import GroupSessionCard from '../components/GroupSessionCard';
 import SessionHistory from '../components/SessionHistory';
 import SessionOrderModal from '../components/SessionOrderModal';
 import FinalizeModal from '../components/FinalizeModal';
@@ -11,6 +13,10 @@ import {
   ExtendSessionModal,
   TransferStationModal,
 } from '../components/ActiveSessionModals';
+import {
+  AddStationToGroupModal,
+  EndGroupModal,
+} from '../components/GroupSessionModals';
 
 const SessionsPage = ({ onOpenSettings, resetSetup }) => {
   const { sessions, devices, permissions, t } = useApp();
@@ -19,8 +25,19 @@ const SessionsPage = ({ onOpenSettings, resetSetup }) => {
   const [extendSessionTarget, setExtendSessionTarget] = useState(null);
   const [transferSessionTarget, setTransferSessionTarget] = useState(null);
   const [changeTierTarget, setChangeTierTarget] = useState(null);
+  const [addStationGroupId, setAddStationGroupId] = useState(null);
+  const [endGroupId, setEndGroupId] = useState(null);
 
-  const activeSessions = sessions.filter((s) => !s.endTime);
+  const activeSessions = useMemo(() => sessions.filter((s) => !s.endTime), [sessions]);
+  const displayItems = useMemo(() => buildActiveSessionDisplayItems(sessions), [sessions]);
+  const addStationGroup = useMemo(
+    () => displayItems.find((item) => item.kind === 'group' && item.groupId === addStationGroupId) || null,
+    [displayItems, addStationGroupId],
+  );
+  const endGroupTarget = useMemo(
+    () => displayItems.find((item) => item.kind === 'group' && item.groupId === endGroupId) || null,
+    [displayItems, endGroupId],
+  );
   const canStartSession = hasPermission(permissions, 'can_start_session');
   const canAddOrder = hasPermission(permissions, 'can_add_session_order');
 
@@ -88,16 +105,29 @@ const SessionsPage = ({ onOpenSettings, resetSetup }) => {
               </span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {activeSessions.map((session) => (
-                <ActiveSessionCard
-                  key={session.id}
-                  session={session}
-                  onOpenBuffet={canAddOrder ? () => setOrderSession(session) : undefined}
-                  onOpenExtend={() => setExtendSessionTarget(session)}
-                  onOpenTransfer={() => setTransferSessionTarget(session)}
-                  onOpenChangeTier={() => setChangeTierTarget(session)}
-                />
-              ))}
+              {displayItems.map((item) =>
+                item.kind === 'group' ? (
+                  <GroupSessionCard
+                    key={item.key}
+                    group={item}
+                    onOpenBuffet={canAddOrder ? (s) => setOrderSession(s) : undefined}
+                    onOpenExtend={(s) => setExtendSessionTarget(s)}
+                    onOpenTransfer={(s) => setTransferSessionTarget(s)}
+                    onOpenChangeTier={(s) => setChangeTierTarget(s)}
+                    onOpenAddStation={() => setAddStationGroupId(item.groupId)}
+                    onOpenEndGroup={() => setEndGroupId(item.groupId)}
+                  />
+                ) : (
+                  <ActiveSessionCard
+                    key={item.key}
+                    session={item.session}
+                    onOpenBuffet={canAddOrder ? () => setOrderSession(item.session) : undefined}
+                    onOpenExtend={() => setExtendSessionTarget(item.session)}
+                    onOpenTransfer={() => setTransferSessionTarget(item.session)}
+                    onOpenChangeTier={() => setChangeTierTarget(item.session)}
+                  />
+                ),
+              )}
             </div>
             {activeSessions.length === 0 && (
               <div className="rounded-2xl p-8 text-center dark:bg-gray-800/40 bg-white/60 border dark:border-gray-700 border-gray-200">
@@ -127,6 +157,18 @@ const SessionsPage = ({ onOpenSettings, resetSetup }) => {
         <ChangeTierModal
           session={changeTierTarget}
           onClose={() => setChangeTierTarget(null)}
+        />
+      )}
+      {addStationGroup && (
+        <AddStationToGroupModal
+          group={addStationGroup}
+          onClose={() => setAddStationGroupId(null)}
+        />
+      )}
+      {endGroupTarget && (
+        <EndGroupModal
+          group={endGroupTarget}
+          onClose={() => setEndGroupId(null)}
         />
       )}
       {finalizeSessionId && (

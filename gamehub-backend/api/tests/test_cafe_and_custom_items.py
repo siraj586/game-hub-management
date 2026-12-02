@@ -71,7 +71,9 @@ class CafeMenuCustomItemsAndNotesTests(BaseAPITestCase):
         )
         self.assertEqual(sale_res.status_code, status.HTTP_201_CREATED)
         self.assertEqual(Decimal(str(sale_res.data["total_price"])), Decimal("9.00"))
-        self.assertEqual(Decimal(str(sale_res.data["total_cost"])), Decimal("2.25"))
+        # Made-to-order items have no per-unit cost (price only)
+        self.assertEqual(Decimal(str(sale_res.data["total_cost"])), Decimal("0.00"))
+        self.assertTrue(sale_res.data["items"][0]["is_made_to_order"])
         self.assertEqual(sale_res.data["items"][0]["note"], "Medium sugar")
 
         self.coffee.refresh_from_db()
@@ -202,11 +204,12 @@ class CafeMenuCustomItemsAndNotesTests(BaseAPITestCase):
         self.assertEqual(custom_audit_entry["name"], "Fresh Lemon Mint")
         self.assertEqual(custom_audit_entry["note"], "No ice")
 
-    def test_analytics_exposes_notes_and_made_to_order_profit(self):
+    def test_analytics_separates_made_to_order_from_tracked_inventory(self):
         self.authenticate("owner")
         session = Session.objects.create(
             customer_name="Ali", resource_unit=self.ru, session_type=Session.SESSION_POSTPAID
         )
+        # 2x Turkish Coffee (made-to-order, $3 each, no per-cup cost)
         self.client.post(
             f"/api/sessions/{session.id}/add_order/",
             {"inventoryItemId": self.coffee.id, "quantity": 2, "note": "Extra hot"},
@@ -217,21 +220,38 @@ class CafeMenuCustomItemsAndNotesTests(BaseAPITestCase):
             {"paymentCurrency": "USD"},
             format="json",
         )
+        # Direct sale: 1x Turkish Coffee ($3, made-to-order) + 2x Cola Can ($2 each, cost $0.80 each)
         self.client.post(
             "/api/sales/",
             {
                 "paymentCurrency": "USD",
-                "items": [{"id": self.coffee.id, "quantity": 1, "note": "Less sugar"}],
+                "items": [
+                    {"id": self.coffee.id, "quantity": 1, "note": "Less sugar"},
+                    {"id": self.cola.id, "quantity": 2},
+                ],
             },
             format="json",
         )
 
+        # Delete coffee item later: analytics snapshot must still classify it as made-to-order!
+        self.coffee.delete()
+
         res = self.client.get("/api/analytics/", {"period": "today", "source": "all"})
         self.assertEqual(res.status_code, status.HTTP_200_OK)
-        # Cost = 2*0.75 (session order) + 1*0.75 (standalone sale) = 2.25
-        self.assertAlmostEqual(res.data["totalCost"], 2.25, places=2)
+        # Tracked cost = 2 * 0.80 = 1.60 only (coffee has no unit cost)
+        self.assertAlmostEqual(res.data["totalCost"], 1.60, places=2)
+        self.assertAlmostEqual(res.data["trackedSalesRevenue"], 4.00, places=2)
+        self.assertAlmostEqual(res.data["trackedSalesCost"], 1.60, places=2)
+        self.assertAlmostEqual(res.data["trackedSalesProfit"], 2.40, places=2)
+        self.assertAlmostEqual(res.data["madeToOrderRevenue"], 9.00, places=2)
+        self.assertEqual(res.data["madeToOrderQuantity"], 3)
+        self.assertEqual(res.data["topMadeToOrderItems"][0]["name"], "Turkish Coffee")
+        self.assertEqual(res.data["topMadeToOrderItems"][0]["quantity"], 3)
         self.assertEqual(res.data["detail"]["sessions"][0]["orders"][0]["note"], "Extra hot")
+        self.assertTrue(res.data["detail"]["sessions"][0]["orders"][0]["isMadeToOrder"])
         self.assertEqual(res.data["detail"]["sales"][0]["items"][0]["note"], "Less sugar")
+        self.assertTrue(res.data["detail"]["sales"][0]["items"][0]["isMadeToOrder"])
+        self.assertFalse(res.data["detail"]["sales"][0]["items"][1]["isMadeToOrder"])
 
     def test_category_cannot_be_deleted_while_items_exist(self):
         self.authenticate("owner")

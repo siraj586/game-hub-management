@@ -69,6 +69,7 @@ class ResourceViewSetTests(BaseAPITestCase):
         response = self.client.patch(
             f'{self.rt_url}{self.rt1.id}/',
             {
+                "category": "CONSOLE",
                 "pricing_tiers": [
                     {"id": "multi", "label": "Multi (4P)", "price": "15.5"},
                     {"label": "VIP Room", "price": "22"},

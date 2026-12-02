@@ -139,6 +139,7 @@ class SaleViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                     unit_price=unit_price,
                     unit_cost=unit_cost,
                     total_price=item_price,
+                    is_made_to_order=(unit_cost == Decimal("0.00")),
                     note=note,
                 )
                 audit_items.append(
@@ -186,8 +187,9 @@ class SaleViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                 inventory_item.quantity_in_stock -= quantity
                 inventory_item.save(update_fields=["quantity_in_stock"])
 
+            unit_cost_val = inventory_item.cost_price if inventory_item.track_stock else Decimal("0.00")
             item_price = inventory_item.sale_price * quantity
-            item_cost = inventory_item.cost_price * quantity
+            item_cost = unit_cost_val * quantity
 
             sale_item = SaleItem.objects.create(
                 sale=sale,
@@ -195,8 +197,9 @@ class SaleViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                 item_name=inventory_item.name,
                 quantity=quantity,
                 unit_price=inventory_item.sale_price,
-                unit_cost=inventory_item.cost_price,
+                unit_cost=unit_cost_val,
                 total_price=item_price,
+                is_made_to_order=(not inventory_item.track_stock),
                 note=note,
             )
             audit_items.append(

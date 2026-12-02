@@ -134,12 +134,20 @@ const DeviceStep = ({
       newId = `${baseId}${c}`;
       c += 1;
     }
+    const basePrefix = preset?.prefix || 'ND-';
+    let newPrefix = basePrefix;
+    let p = 1;
+    while (devices.some((d) => (d.prefix || '').toUpperCase() === newPrefix.toUpperCase())) {
+      const cleanBase = basePrefix.replace(/-$/, '');
+      newPrefix = `${cleanBase}${p}-`;
+      p += 1;
+    }
     setDevices((prev) => [
       ...prev,
       {
         id: newId,
         name: preset?.name || t('new_device'),
-        prefix: preset?.prefix || 'ND-',
+        prefix: newPrefix,
         count: preset?.count || 1,
         pricing_strategy: 'HOURLY',
         base_price: preset?.base_price ?? 5.0,
@@ -151,7 +159,18 @@ const DeviceStep = ({
   };
 
   const update = (index, field, value) =>
-    setDevices((prev) => prev.map((d, i) => (i === index ? { ...d, [field]: value } : d)));
+    setDevices((prev) =>
+      prev.map((d, i) => {
+        if (i !== index) return d;
+        const next = { ...d, [field]: value };
+        if (field === 'category' && value !== 'CONSOLE') {
+          next.pricing_tiers = (d.pricing_tiers || []).filter(
+            (tier) => (tier.id || '').toLowerCase() !== 'multi',
+          );
+        }
+        return next;
+      }),
+    );
 
   const remove = (index) => setDevices((prev) => prev.filter((_, i) => i !== index));
 
@@ -282,8 +301,22 @@ const DeviceStep = ({
                   type="number"
                   min="1"
                   value={d.count}
-                  onChange={(e) => update(i, 'count', parseInt(e.target.value, 10) || 1)}
-                  className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500/50"
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    if (raw === '') {
+                      update(i, 'count', '');
+                      return;
+                    }
+                    const parsed = parseInt(raw, 10);
+                    if (!Number.isNaN(parsed)) {
+                      update(i, 'count', Math.max(0, parsed));
+                    }
+                  }}
+                  onBlur={() => {
+                    const parsed = parseInt(d.count, 10);
+                    if (!parsed || parsed < 1) update(i, 'count', 1);
+                  }}
+                  className="w-full px-3 py-2 rounded-lg border text-sm font-mono dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500/50"
                 />
               </div>
             </div>
@@ -334,6 +367,7 @@ const DeviceStep = ({
               <PricingTiersEditor
                 tiers={d.pricing_tiers || []}
                 basePrice={d.base_price}
+                category={d.category || 'OTHER'}
                 onChange={(nextTiers) => update(i, 'pricing_tiers', nextTiers)}
                 language={language}
                 t={t}
@@ -661,10 +695,11 @@ const CafeStep = ({ cafeItems, setCafeItems, onNext, onBack, showAlert, language
               type="number"
               step="0.25"
               min="0"
-              value={c.cost_price}
-              placeholder={t('cost_price_short')}
+              disabled={c.trackStock === false}
+              value={c.trackStock === false ? '' : c.cost_price}
+              placeholder={c.trackStock === false ? '—' : t('cost_price_short')}
               onChange={(e) => update(i, 'cost_price', parseFloat(e.target.value) || 0)}
-              className="col-span-6 sm:col-span-2 px-2 py-2 rounded-lg border text-[11px] text-gray-500 dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-amber-500/50"
+              className="col-span-6 sm:col-span-2 px-2 py-2 rounded-lg border text-[11px] text-gray-500 dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-amber-500/50 disabled:opacity-40"
               title={t('cost_price')}
             />
             <input

@@ -35,6 +35,7 @@ class SaleItem(models.Model):
     unit_price = models.DecimalField(max_digits=10, decimal_places=2)
     unit_cost = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     total_price = models.DecimalField(max_digits=10, decimal_places=2)
+    is_made_to_order = models.BooleanField(default=False)
     note = models.CharField(max_length=200, blank=True, default="")
 
     def save(self, *args, **kwargs):

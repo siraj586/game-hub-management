@@ -37,7 +37,9 @@ const normalizeSession = (session) => ({
   pricingTier: session.pricingTier || session.metadata?.pricing_tier || null,
   dailyNumber: session.dailyNumber ?? session.metadata?.daily_number ?? null,
   autoNameKind: session.autoNameKind ?? session.metadata?.auto_name_kind ?? null,
+  groupId: session.groupId ?? session.metadata?.bulk_group?.group_id ?? null,
   groupNumber: session.groupNumber ?? session.metadata?.bulk_group?.group_number ?? null,
+  groupStations: session.groupStations ?? session.metadata?.bulk_group?.stations ?? [],
   billingSegments: Array.isArray(session.billingSegments)
     ? session.billingSegments
     : (Array.isArray(session.metadata?.billing_segments) ? session.metadata.billing_segments : []),
@@ -695,7 +697,7 @@ const translations = {
     item_mode: "Stock Mode",
     tracked_stock: "Tracked Stock",
     made_to_order: "Made to Order",
-    made_to_order_hint: "Always available for sale without stock limits. Estimated cost still counts toward profit.",
+    made_to_order_hint: "Price only — always available without stock limits or per-cup cost. Its revenue is tracked separately in Analytics.",
     category: "Category",
     all_categories: "All",
     menu_categories: "Menu Categories",
@@ -718,6 +720,36 @@ const translations = {
     order_note_optional: "Optional Note",
     order_note_placeholder: "e.g. Medium sugar, no ice...",
     open_stock_short: "Made to order",
+    settings_duplicate_prefix: "Duplicate station prefix \"{prefix}\". Each device type needs a unique prefix.",
+    group_active_stations: "{count} active",
+    group_ended_stations: "{count} ended",
+    group_total: "Group Total",
+    group_add_station: "Add Station",
+    add_station_to_group_title: "Add Station to Group Session",
+    group_remove_station: "Remove from Group",
+    confirm_remove_group_station: "Remove station {station} from this group session? Any tracked orders on it will be restored to stock.",
+    group_pause_all: "Pause All",
+    group_resume_all: "Resume All",
+    group_end_all: "End & Pay Group",
+    group_end_all_title: "End Group Session & Checkout",
+    group_breakdown: "Per-Station Breakdown",
+    station_ended_badge: "Ended",
+    end_this_station: "End Station",
+    direct_counter_sales: "Direct Sales",
+    session_cafe_orders: "In-Session Orders",
+    playtime_only_label: "Playtime Only",
+    prepaid_split_total: "Total for Group",
+    prepaid_split_per_station: "Per Station",
+    prepaid_group_preview: "Per station: {perStation} (~{hours}h) · Group total: {total}",
+    sales_breakdown_title: "Sales Breakdown: Tracked vs Made-to-Order",
+    tracked_products_title: "Tracked Inventory (Packaged)",
+    tracked_net_profit: "Net Profit",
+    made_to_order_sales_title: "Made-to-Order Café",
+    no_unit_cost_badge: "Revenue only · No per-unit cost",
+    cups_orders_sold: "{count} sold",
+    top_made_to_order: "Top Made-to-Order Items",
+    gross_revenue: "Gross Revenue",
+    no_made_to_order_sales: "No made-to-order sales in this period.",
   },
   ar: {
     income_today: "إيرادات اليوم",
@@ -1202,7 +1234,7 @@ const translations = {
     item_mode: "نظام المخزون",
     tracked_stock: "مخزون مُتتبّع (معلّبات)",
     made_to_order: "تحضير فوري (كافيه)",
-    made_to_order_hint: "متاح للبيع دائماً دون حد مخزون. التكلفة التقديرية تُخصم تلقائياً لحساب صافي الربح.",
+    made_to_order_hint: "يحتاج سعر البيع فقط (بدون حد مخزون أو تكلفة لكل كوب)، وتُعرض إيراداته بشكل منفصل في الإحصائيات.",
     category: "القسم",
     all_categories: "الكل",
     menu_categories: "أقسام المنيو",
@@ -1225,6 +1257,36 @@ const translations = {
     order_note_optional: "ملاحظة اختيارية",
     order_note_placeholder: "مثلاً: سكر وسط، بدون ثلج...",
     open_stock_short: "تحضير فوري",
+    settings_duplicate_prefix: "بادئة الجهاز \"{prefix}\" مكررة. يجب أن يملك كل نوع جهاز بادئة مختلفة.",
+    group_active_stations: "{count} نشط",
+    group_ended_stations: "{count} منتهي",
+    group_total: "إجمالي الغروب",
+    group_add_station: "إضافة جهاز",
+    add_station_to_group_title: "إضافة جهاز جديد للجلسة الجماعية",
+    group_remove_station: "إزالة من الغروب",
+    confirm_remove_group_station: "هل تريد إزالة الجهاز {station} من الجلسة الجماعية؟ سيتم إرجاع أي طلبات عليه إلى المخزون.",
+    group_pause_all: "إيقاف الكل",
+    group_resume_all: "استئناف الكل",
+    group_end_all: "إنهاء ودفع الكل",
+    group_end_all_title: "إنهاء الجلسة الجماعية وتصفية الحساب",
+    group_breakdown: "تفاصيل كل جهاز",
+    station_ended_badge: "منتهي",
+    end_this_station: "إنهاء الجهاز",
+    direct_counter_sales: "مبيعات مباشرة",
+    session_cafe_orders: "طلبات داخل الجلسات",
+    playtime_only_label: "وقت اللعب الصافي",
+    prepaid_split_total: "إجمالي للمجموعة",
+    prepaid_split_per_station: "لكل جهاز",
+    prepaid_group_preview: "نصيب كل جهاز: {perStation} (~{hours} س) · الإجمالي: {total}",
+    sales_breakdown_title: "تفصيل المبيعات: المخزون مقابل التحضير الفوري",
+    tracked_products_title: "منتجات المخزون المُتتبّع (معلّبات)",
+    tracked_net_profit: "صافي الربح",
+    made_to_order_sales_title: "مبيعات التحضير الفوري (كافيه)",
+    no_unit_cost_badge: "إيراد مباشر · بدون تكلفة للوحدة",
+    cups_orders_sold: "{count} طلب مباع",
+    top_made_to_order: "أكثر أصناف التحضير الفوري مبيعاً",
+    gross_revenue: "إجمالي الإيراد",
+    no_made_to_order_sales: "لا توجد مبيعات تحضير فوري في هذه الفترة.",
   }
 };
 
@@ -1715,6 +1777,78 @@ export const AppProvider = ({ children }) => {
     }
   };
 
+  const mergeGroupSessionsIntoState = (updatedList = []) => {
+    const normalized = updatedList.map(normalizeSession);
+    const byId = new Map(normalized.map((s) => [s.id, s]));
+    setSessions((prev) => {
+      const existingIds = new Set(prev.map((s) => s.id));
+      const updatedExisting = prev.map((s) => (byId.has(s.id) ? byId.get(s.id) : s));
+      const newlyAdded = normalized.filter((s) => !existingIds.has(s.id));
+      return [...newlyAdded, ...updatedExisting];
+    });
+  };
+
+  const addStationToGroup = async (groupId, payload) => {
+    try {
+      const res = await axios.post('/sessions/group_add_station/', { groupId, ...payload });
+      mergeGroupSessionsIntoState(res.data?.sessions || []);
+      return true;
+    } catch (e) {
+      await showAlert(apiErrorMessage(e, 'Error adding station to group'), { title: t('dialog_error'), variant: 'danger' });
+      return false;
+    }
+  };
+
+  const removeStationFromGroup = async (sessionId, reason = '') => {
+    try {
+      const res = await axios.post('/sessions/group_remove_station/', { sessionId, reason });
+      const removedId = res.data?.removedSessionId ?? sessionId;
+      const remaining = (res.data?.sessions || []).map(normalizeSession);
+      const byId = new Map(remaining.map((s) => [s.id, s]));
+      setSessions((prev) =>
+        prev
+          .filter((s) => s.id !== removedId)
+          .map((s) => (byId.has(s.id) ? byId.get(s.id) : s)),
+      );
+      try {
+        const itemList = await fetchList('/inventory-items/');
+        setCafeItems(itemList.map(item => normalizeCafeItem(item, currencySettings)));
+      } catch {
+        // Non-fatal if user cannot fetch inventory
+      }
+      return true;
+    } catch (e) {
+      await showAlert(apiErrorMessage(e, 'Error removing station from group'), { title: t('dialog_error'), variant: 'danger' });
+      return false;
+    }
+  };
+
+  const toggleGroupPause = async (groupId, action) => {
+    try {
+      const res = await axios.post('/sessions/group_toggle_pause/', { groupId, action });
+      mergeGroupSessionsIntoState(res.data?.sessions || []);
+      return true;
+    } catch (e) {
+      await showAlert(apiErrorMessage(e, 'Error updating group pause state'), { title: t('dialog_error'), variant: 'danger' });
+      return false;
+    }
+  };
+
+  const endGroupAll = async (groupId, paymentCurrency = 'USD', discount = 0) => {
+    try {
+      const res = await axios.post('/sessions/group_end_all/', {
+        groupId,
+        paymentCurrency,
+        discount,
+      });
+      mergeGroupSessionsIntoState(res.data?.sessions || []);
+      return { success: true, data: res.data };
+    } catch (e) {
+      await showAlert(apiErrorMessage(e, 'Error ending group session'), { title: t('dialog_error'), variant: 'danger' });
+      return { success: false };
+    }
+  };
+
   const endSession = async (sessionId, discount = 0, paymentCurrency = 'USD') => {
     try {
       const res = await axios.post(`/sessions/${sessionId}/end/`, { discount, paymentCurrency });
@@ -1879,7 +2013,8 @@ export const AppProvider = ({ children }) => {
       const resource_units = [];
       newDevices.forEach(d => {
         const existingStations = d.stations || [];
-        for (let i = 1; i <= d.count; i++) {
+        const unitCount = Math.max(1, parseInt(d.count, 10) || 1);
+        for (let i = 1; i <= unitCount; i++) {
           const code = `${d.prefix}${i.toString().padStart(2, '0')}`;
           const existingStation = existingStations.find(station => station.code === code);
           resource_units.push({
@@ -1891,23 +2026,36 @@ export const AppProvider = ({ children }) => {
         }
       });
 
-      const inventory_categories = [{ name: 'Cafe', code: 'CAFE' }];
-      const inventory_items = newCafeItems.map((c) => ({
-        name: c.name,
-        sale_price: c.price,
-        sale_price_currency: c.price_currency || 'USD',
-        cost_price: c.cost_price || 0,
-        cost_price_currency: c.cost_currency || 'USD',
-        category_code: c.categoryCode || 'CAFE',
-        quantity_in_stock: c.trackStock === false ? 0 : (c.stock !== undefined ? c.stock : 0),
-        minimum_stock_level: c.trackStock === false ? 0 : (c.minStock !== undefined ? c.minStock : 0),
-        track_stock: c.trackStock !== false,
-        is_active: c.isActive !== false,
-      }));
+      const shouldSyncInventory = Array.isArray(newCafeItems);
+      const categoryMap = new Map();
+      if (shouldSyncInventory) {
+        inventoryCategories.forEach((cat) => {
+          categoryMap.set(cat.code, { name: cat.name, code: cat.code });
+        });
+        if (!categoryMap.has('CAFE')) {
+          categoryMap.set('CAFE', { name: 'Cafe', code: 'CAFE' });
+        }
+      }
+      const inventory_categories = shouldSyncInventory ? Array.from(categoryMap.values()) : [];
+      const inventory_items = shouldSyncInventory
+        ? newCafeItems.map((c) => ({
+            name: c.name,
+            sale_price: c.price,
+            sale_price_currency: c.price_currency || 'USD',
+            cost_price: c.cost_price || 0,
+            cost_price_currency: c.cost_currency || 'USD',
+            category_code: c.categoryCode || 'CAFE',
+            quantity_in_stock: c.trackStock === false ? 0 : (c.stock !== undefined ? c.stock : 0),
+            minimum_stock_level: c.trackStock === false ? 0 : (c.minStock !== undefined ? c.minStock : 0),
+            track_stock: c.trackStock !== false,
+            is_active: c.isActive !== false,
+          }))
+        : [];
 
       await axios.post('/setup/bulk/', {
         resource_types,
         resource_units,
+        sync_inventory: shouldSyncInventory,
         inventory_categories,
         inventory_items,
         feature_flags: [
@@ -2079,7 +2227,7 @@ export const AppProvider = ({ children }) => {
       bootstrapStatus, users, auditLogs, currentUser, permissions, features, systemName, language,
       currencySettings, monthlyExpenseSettings, monthlyExpenses,
       toggleDarkMode, toggleLanguage, login, logout, bootstrapOwner, fetchBootstrapStatus, completeSetup, resetSetup,
-      addSession, bulkStartSessions, endSession, deleteSession, togglePauseSession,
+      addSession, bulkStartSessions, addStationToGroup, removeStationFromGroup, toggleGroupPause, endGroupAll, endSession, deleteSession, togglePauseSession,
       extendSession, convertSessionToOpen, transferSessionStation, changeSessionTier,
       addOrderToSession, removeOrderFromSession, checkAutoEnd, saveSettings,
       saveMonthlyExpenseSettings, saveMonthlyExpense, saveCurrencySettings, correctSession,

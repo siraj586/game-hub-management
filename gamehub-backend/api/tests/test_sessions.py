@@ -725,6 +725,7 @@ class SessionViewSetTests(BaseAPITestCase):
 
     def test_staff_can_start_session_with_server_pricing_tier(self):
         self.rt1.metadata = {
+            "category": "CONSOLE",
             "pricing_tiers": [
                 {"id": "multi", "label": "Multi (4P)", "price": "15.00"},
                 {"id": "vip", "label": "VIP", "price": "25.00"},
@@ -771,6 +772,7 @@ class SessionViewSetTests(BaseAPITestCase):
 
     def test_change_session_pricing_tier_and_reset_to_standard(self):
         self.rt1.metadata = {
+            "category": "CONSOLE",
             "pricing_tiers": [
                 {"id": "multi", "label": "Multi (4P)", "price": "16.00"},
             ]

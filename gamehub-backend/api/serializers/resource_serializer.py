@@ -2,6 +2,8 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from api.models import ResourceType, ResourceUnit
 from api.models.resource_model import (
+    filter_pricing_tiers_for_category,
+    infer_device_category,
     normalize_device_category,
     normalize_device_color,
     normalize_pricing_tiers,
@@ -56,9 +58,7 @@ class ResourceTypeSerializer(serializers.ModelSerializer):
         data["category"] = instance.get_category()
         return data
 
-    def _apply_meta_fields(self, meta, tiers, color, category):
-        if tiers is not None:
-            meta["pricing_tiers"] = tiers
+    def _apply_meta_fields(self, meta, tiers, color, category, code="", name=""):
         if color is not None:
             if color:
                 meta["color"] = color
@@ -69,6 +69,11 @@ class ResourceTypeSerializer(serializers.ModelSerializer):
                 meta["category"] = category
             else:
                 meta.pop("category", None)
+        resolved_category = meta.get("category") or infer_device_category(code, name)
+        if tiers is not None:
+            meta["pricing_tiers"] = filter_pricing_tiers_for_category(tiers, resolved_category)
+        elif "pricing_tiers" in meta:
+            meta["pricing_tiers"] = filter_pricing_tiers_for_category(meta["pricing_tiers"], resolved_category)
         return meta
 
     def create(self, validated_data):
@@ -77,7 +82,14 @@ class ResourceTypeSerializer(serializers.ModelSerializer):
         category = validated_data.pop("category", None)
         if tiers is not None or color is not None or category is not None:
             meta = dict(validated_data.get("metadata") or {})
-            validated_data["metadata"] = self._apply_meta_fields(meta, tiers, color, category)
+            validated_data["metadata"] = self._apply_meta_fields(
+                meta,
+                tiers,
+                color,
+                category,
+                code=validated_data.get("code", ""),
+                name=validated_data.get("name", ""),
+            )
         return super().create(validated_data)
 
     def update(self, instance, validated_data):
@@ -86,7 +98,14 @@ class ResourceTypeSerializer(serializers.ModelSerializer):
         category = validated_data.pop("category", None)
         if tiers is not None or color is not None or category is not None:
             meta = dict(validated_data.get("metadata", instance.metadata) or {})
-            validated_data["metadata"] = self._apply_meta_fields(meta, tiers, color, category)
+            validated_data["metadata"] = self._apply_meta_fields(
+                meta,
+                tiers,
+                color,
+                category,
+                code=validated_data.get("code", instance.code),
+                name=validated_data.get("name", instance.name),
+            )
         return super().update(instance, validated_data)
 
 class ResourceUnitSerializer(serializers.ModelSerializer):

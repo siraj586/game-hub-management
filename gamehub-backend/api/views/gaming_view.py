@@ -1,5 +1,5 @@
 from datetime import datetime, time as dt_time, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_DOWN
 import uuid
 
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -39,6 +39,7 @@ from .permissions_view import (
     CanStartSession,
     IsOwner,
     PermissionByActionMixin,
+    has_any_staff_permission,
     has_staff_permission,
     is_owner_user,
 )
@@ -51,6 +52,10 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
     permission_action_map = {
         "create": [CanStartSession],
         "bulk_start": [CanStartSession],
+        "group_add_station": [CanStartSession],
+        "group_remove_station": [CanManageSessions],
+        "group_toggle_pause": [CanPauseOrResumeSession],
+        "group_end_all": [CanEndSession],
         "pause": [CanPauseSession],
         "resume": [CanResumeSession],
         "toggle_pause": [CanPauseOrResumeSession],
@@ -387,10 +392,53 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        prepaid_split_mode = str(request.data.get("prepaidSplitMode") or "total").strip().lower()
+        if prepaid_split_mode not in ("total", "per_station"):
+            return Response(
+                {"error": "prepaidSplitMode must be 'total' or 'per_station'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        raw_prepaid = request.data.get("prepaidAmount")
+        per_station_prepaid = None
+        if raw_prepaid not in (None, ""):
+            try:
+                total_prepaid = Decimal(str(raw_prepaid))
+            except (InvalidOperation, ValueError, TypeError):
+                return Response(
+                    {"error": "prepaidAmount must be a valid amount."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if total_prepaid <= 0:
+                return Response(
+                    {"error": "Prepaid amount must be greater than 0."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if prepaid_split_mode == "total" and len(station_ids) > 1:
+                n = len(station_ids)
+                base_share = (total_prepaid / Decimal(n)).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+                remainder_cents = int(((total_prepaid - base_share * n) * Decimal("100")).to_integral_value())
+                if base_share <= 0 and remainder_cents <= 0:
+                    return Response(
+                        {"error": "Prepaid amount is too small to split across the selected stations."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                per_station_prepaid = [
+                    base_share + (Decimal("0.01") if i < remainder_cents else Decimal("0.00"))
+                    for i in range(n)
+                ]
+                if any(share <= 0 for share in per_station_prepaid):
+                    return Response(
+                        {"error": "Prepaid amount is too small to split across the selected stations."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+            else:
+                per_station_prepaid = [total_prepaid for _ in station_ids]
+
         shared_fields = {
             key: value
             for key, value in request.data.items()
-            if key not in ("stationIds", "stationId", "resourceUnitId")
+            if key not in ("stationIds", "stationId", "resourceUnitId", "prepaidSplitMode")
         }
         next_daily, next_group, local_day = self._next_daily_numbers()
         is_group = len(station_ids) > 1
@@ -398,9 +446,10 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
         created_sessions = []
 
         for idx, station_code in enumerate(station_ids):
-            serializer = SessionCreateSerializer(
-                data={**shared_fields, "stationId": station_code}
-            )
+            item_payload = {**shared_fields, "stationId": station_code}
+            if per_station_prepaid is not None:
+                item_payload["prepaidAmount"] = str(per_station_prepaid[idx])
+            serializer = SessionCreateSerializer(data=item_payload)
             serializer.is_valid(raise_exception=True)
             data = serializer.validated_data
             provided_name = (data.get("name") or "").strip()
@@ -454,10 +503,328 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
         )
         return Response(
             {
+                "groupId": group_id,
                 "count": len(created_sessions),
                 "sessions": self.get_serializer(created_sessions, many=True).data,
             },
             status=status.HTTP_201_CREATED,
+        )
+
+    def _get_group_sessions_qs(self, group_id):
+        return (
+            self.get_queryset()
+            .filter(metadata__bulk_group__group_id=group_id)
+            .order_by("id")
+        )
+
+    def _sync_group_metadata(self, group_id, sessions_list):
+        station_codes = [s.resource_unit.code for s in sessions_list]
+        for s in sessions_list:
+            meta = dict(s.metadata or {})
+            bg = dict(meta.get("bulk_group") or {})
+            bg["group_id"] = group_id
+            bg["count"] = len(sessions_list)
+            bg["stations"] = station_codes
+            meta["bulk_group"] = bg
+            s.metadata = meta
+            s.save(update_fields=["metadata"])
+
+    @action(detail=False, methods=["post"])
+    @transaction.atomic
+    def group_add_station(self, request):
+        group_id = str(request.data.get("groupId") or "").strip()
+        station_code = str(request.data.get("stationId") or "").strip()
+        pricing_tier_id = str(request.data.get("pricingTierId") or "").strip()
+        if not group_id:
+            return Response({"error": "groupId is required."}, status=status.HTTP_400_BAD_REQUEST)
+        if not station_code:
+            return Response({"error": "stationId is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        siblings = list(self._get_group_sessions_qs(group_id))
+        active_siblings = [s for s in siblings if s.end_time is None]
+        if not active_siblings:
+            return Response(
+                {"error": "No active group session found for this groupId."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        template = active_siblings[0]
+        template_bg = (template.metadata or {}).get("bulk_group") or {}
+        session_type = request.data.get("sessionType") or template.session_type
+        create_payload = {
+            "stationId": station_code,
+            "sessionType": session_type,
+            "pricingTierId": pricing_tier_id or None,
+        }
+        if session_type == Session.SESSION_PREPAID:
+            if request.data.get("durationHours") not in (None, ""):
+                create_payload["durationHours"] = request.data.get("durationHours")
+            elif template.duration_hours:
+                create_payload["durationHours"] = template.duration_hours
+
+        serializer = SessionCreateSerializer(data=create_payload)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        daily_number, _, local_day = self._next_daily_numbers()
+        meta = dict(data.get("metadata") or {})
+        meta["daily_number"] = daily_number
+        meta["daily_date"] = local_day.isoformat()
+        if (template.metadata or {}).get("auto_name_kind"):
+            meta["auto_name_kind"] = template.metadata["auto_name_kind"]
+        meta["bulk_group"] = {
+            "group_id": group_id,
+            "group_number": template_bg.get("group_number"),
+            "count": len(siblings) + 1,
+            "stations": [s.resource_unit.code for s in siblings] + [data["resource_unit"].code],
+        }
+
+        new_session = Session.objects.create(
+            customer_name=template.customer_name,
+            resource_unit=data["resource_unit"],
+            session_type=data["sessionType"],
+            custom_price_per_hour=data.get("pricePerHour"),
+            fixed_price=data.get("fixedPrice"),
+            prepaid_amount_usd=data.get("prepaid_amount_usd"),
+            original_payment_currency=data.get("original_payment_currency", "USD"),
+            original_payment_amount=data.get("original_payment_amount"),
+            duration_hours=data.get("durationHours"),
+            planned_end_time=data.get("planned_end_time"),
+            metadata=meta,
+        )
+
+        all_siblings = list(self._get_group_sessions_qs(group_id))
+        self._sync_group_metadata(group_id, all_siblings)
+        all_siblings = list(self._get_group_sessions_qs(group_id))
+
+        self._audit(
+            AuditLog.ACTION_CREATE,
+            str(new_session),
+            f"Added station {new_session.resource_unit.code} to group session ({group_id}).",
+            {
+                "group_id": group_id,
+                "session_id": new_session.id,
+                "station_code": new_session.resource_unit.code,
+            },
+        )
+        return Response(
+            {
+                "groupId": group_id,
+                "session": self.get_serializer(new_session).data,
+                "sessions": self.get_serializer(all_siblings, many=True).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(detail=False, methods=["post"])
+    @transaction.atomic
+    def group_remove_station(self, request):
+        if not has_any_staff_permission(request.user, ["can_start_session", "can_end_session"]):
+            return Response(
+                {"error": "You do not have permission to remove stations from a group session."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        session_id = request.data.get("sessionId")
+        reason = str(request.data.get("reason") or "").strip()
+        session = self.get_queryset().filter(id=session_id).first()
+        if not session:
+            return Response({"error": "Session not found."}, status=status.HTTP_404_NOT_FOUND)
+        if session.end_time is not None:
+            return Response(
+                {"error": "Cannot remove an already completed station from a group."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        bg = (session.metadata or {}).get("bulk_group") or {}
+        group_id = bg.get("group_id")
+        if not group_id:
+            return Response(
+                {"error": "This session does not belong to a group session."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        restored_orders = []
+        for order in session.orders.select_related("inventory_item").all():
+            if order.inventory_item and order.inventory_item.track_stock:
+                inv = InventoryItem.objects.select_for_update().get(id=order.inventory_item_id)
+                inv.quantity_in_stock += order.quantity
+                inv.save(update_fields=["quantity_in_stock"])
+                restored_orders.append({"item": inv.name, "quantity": order.quantity})
+
+        station_code = session.resource_unit.code
+        removed_id = session.id
+        session_label = str(session)
+        session.delete()
+
+        remaining = list(self._get_group_sessions_qs(group_id))
+        if remaining:
+            self._sync_group_metadata(group_id, remaining)
+            remaining = list(self._get_group_sessions_qs(group_id))
+
+        desc = f"Removed station {station_code} from group session ({group_id})."
+        if reason:
+            desc = f"{desc} Reason: {reason}"
+        self._audit(
+            AuditLog.ACTION_DELETE,
+            session_label,
+            desc,
+            {
+                "group_id": group_id,
+                "removed_session_id": removed_id,
+                "station_code": station_code,
+                "reason": reason,
+                "restored_orders": restored_orders,
+            },
+        )
+        return Response(
+            {
+                "groupId": group_id,
+                "removedSessionId": removed_id,
+                "sessions": self.get_serializer(remaining, many=True).data,
+            }
+        )
+
+    @action(detail=False, methods=["post"])
+    @transaction.atomic
+    def group_toggle_pause(self, request):
+        group_id = str(request.data.get("groupId") or "").strip()
+        mode = str(request.data.get("action") or "").strip().lower()
+        if not group_id:
+            return Response({"error": "groupId is required."}, status=status.HTTP_400_BAD_REQUEST)
+        if mode not in ("pause", "resume"):
+            return Response({"error": "action must be 'pause' or 'resume'."}, status=status.HTTP_400_BAD_REQUEST)
+
+        required_perm = "can_pause_session" if mode == "pause" else "can_resume_session"
+        if not has_staff_permission(request.user, required_perm):
+            return Response(
+                {"error": "You do not have permission for this action."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        siblings = list(self._get_group_sessions_qs(group_id))
+        active_siblings = [s for s in siblings if s.end_time is None]
+        if not active_siblings:
+            return Response({"error": "No active sessions in this group."}, status=status.HTTP_404_NOT_FOUND)
+
+        now_ts = timezone.now()
+        changed_ids = []
+        for s in active_siblings:
+            if mode == "pause" and not s.is_paused:
+                s.is_paused = True
+                s.last_pause_time = now_ts
+                s.save(update_fields=["is_paused", "last_pause_time"])
+                changed_ids.append(s.id)
+            elif mode == "resume" and s.is_paused:
+                if s.last_pause_time:
+                    paused_delta = now_ts - s.last_pause_time
+                    s.total_paused_ms += int(paused_delta.total_seconds() * 1000)
+                    if s.planned_end_time:
+                        s.planned_end_time = s.planned_end_time + paused_delta
+                s.is_paused = False
+                s.last_pause_time = None
+                s.save(update_fields=["is_paused", "last_pause_time", "total_paused_ms", "planned_end_time"])
+                changed_ids.append(s.id)
+
+        self._audit(
+            AuditLog.ACTION_UPDATE,
+            f"Group Session ({group_id})",
+            f"{'Paused' if mode == 'pause' else 'Resumed'} {len(changed_ids)} station(s) in group.",
+            {"group_id": group_id, "action": mode, "session_ids": changed_ids},
+        )
+        updated = list(self._get_group_sessions_qs(group_id))
+        return Response(
+            {
+                "groupId": group_id,
+                "sessions": self.get_serializer(updated, many=True).data,
+            }
+        )
+
+    @action(detail=False, methods=["post"])
+    @transaction.atomic
+    def group_end_all(self, request):
+        group_id = str(request.data.get("groupId") or "").strip()
+        if not group_id:
+            return Response({"error": "groupId is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        payment_currency = request.data.get("paymentCurrency")
+        if not payment_currency or not str(payment_currency).strip():
+            return Response(
+                {"error": "paymentCurrency is required to finalize a group session."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        payment_currency = str(payment_currency).strip().upper()
+
+        discount = request.data.get("discount")
+        parsed_discount = Decimal("0.00")
+        if discount not in (None, ""):
+            try:
+                parsed_discount = Decimal(str(discount))
+            except (InvalidOperation, ValueError):
+                return Response({"error": "Discount must be a valid amount."}, status=status.HTTP_400_BAD_REQUEST)
+            if parsed_discount < 0:
+                return Response({"error": "Discount cannot be negative."}, status=status.HTTP_400_BAD_REQUEST)
+        if parsed_discount > 0 and not request.user.has_staff_permission("can_apply_discount"):
+            return Response(
+                {"error": "You do not have permission to apply discounts."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        siblings = list(self._get_group_sessions_qs(group_id))
+        active_siblings = [s for s in siblings if s.end_time is None]
+        if not active_siblings:
+            return Response(
+                {"error": "No active sessions remaining in this group."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        from api.models.core_model import CurrencySettings
+        settings = CurrencySettings.get_solo()
+        rate = frozen_rate_for_currency(payment_currency, settings)
+        now_ts = timezone.now()
+        remaining_discount = parsed_discount
+        ended_ids = []
+
+        for s in active_siblings:
+            if remaining_discount > 0:
+                pre_discount_cost = s.get_live_cost(now_ts)
+                applied = min(pre_discount_cost, remaining_discount)
+                s.discount = (Decimal(str(s.discount)) + applied).quantize(Decimal("0.01"))
+                remaining_discount = max(Decimal("0.00"), remaining_discount - applied)
+            s.end_session(ref_time=now_ts)
+            s.exchange_rate = rate
+            s.original_payment_currency = payment_currency
+            s.original_payment_amount = round_money(s.final_cost * rate)
+            s.save(
+                update_fields=[
+                    "discount",
+                    "original_payment_currency",
+                    "original_payment_amount",
+                    "exchange_rate",
+                ]
+            )
+            ended_ids.append(s.id)
+
+        updated = list(self._get_group_sessions_qs(group_id))
+        combined_total = sum((s.final_cost or Decimal("0.00") for s in updated), Decimal("0.00"))
+
+        self._audit(
+            AuditLog.ACTION_UPDATE,
+            f"Group Session ({group_id})",
+            f"Ended group session ({len(ended_ids)} station(s), total ${combined_total}).",
+            {
+                "group_id": group_id,
+                "ended_session_ids": ended_ids,
+                "discount": str(parsed_discount),
+                "payment_currency": payment_currency,
+                "combined_total": str(combined_total),
+            },
+        )
+        return Response(
+            {
+                "groupId": group_id,
+                "totalCost": str(round_money(combined_total)),
+                "sessions": self.get_serializer(updated, many=True).data,
+            }
         )
 
     @action(detail=True, methods=["post"])
@@ -846,6 +1213,13 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
             ]
         )
 
+        transfer_group_id = (meta.get("bulk_group") or {}).get("group_id")
+        if transfer_group_id:
+            group_siblings = list(self._get_group_sessions_qs(transfer_group_id))
+            if group_siblings:
+                self._sync_group_metadata(transfer_group_id, group_siblings)
+                session = self.get_queryset().get(id=session.id)
+
         description = f"Transferred session from {old_station_code} to {target_unit.code}."
         if selected_tier:
             description = f"{description} Tier: {selected_tier['label']}."
@@ -1122,7 +1496,7 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                 inventory_item.save(update_fields=["quantity_in_stock"])
             item_name = inventory_item.name
             unit_price = inventory_item.sale_price
-            unit_cost = inventory_item.cost_price
+            unit_cost = inventory_item.cost_price if inventory_item.track_stock else Decimal("0.00")
         else:
             is_custom = True
             if not has_staff_permission(request.user, "can_add_custom_item"):
@@ -1190,6 +1564,11 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        is_made_to_order = (
+            (not inventory_item.track_stock)
+            if inventory_item
+            else (unit_cost == Decimal("0.00"))
+        )
         order = SessionOrder.objects.create(
             session=session,
             inventory_item=inventory_item,
@@ -1198,6 +1577,7 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
             unit_price=unit_price,
             unit_cost=unit_cost,
             total_price=Decimal("0.00"),
+            is_made_to_order=is_made_to_order,
             note=note,
         )
         audit_desc = (
@@ -1455,8 +1835,9 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                 item_name=inventory_item.name,
                 quantity=quantity,
                 unit_price=inventory_item.sale_price,
-                unit_cost=inventory_item.cost_price,
+                unit_cost=inventory_item.cost_price if inventory_item.track_stock else Decimal("0.00"),
                 total_price=Decimal("0.00"),
+                is_made_to_order=(not inventory_item.track_stock),
                 note=str(item.get("note") or "").strip()[:200],
             )
 
