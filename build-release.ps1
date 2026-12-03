@@ -104,7 +104,10 @@ $ascii = New-Object Text.ASCIIEncoding
 foreach ($bat in Get-ChildItem $Deploy -Filter *.bat) {
     Write-Crlf ([IO.File]::ReadAllText($bat.FullName)) (Join-Path $Out $bat.Name) $ascii
 }
-Write-Crlf ([IO.File]::ReadAllText((Join-Path $Deploy 'README.txt'))) (Join-Path $Out 'README.txt') (New-Object Text.UTF8Encoding $true)
+# Instructions (Arabic): UTF-8 with BOM so Notepad shows the Arabic correctly.
+foreach ($txt in Get-ChildItem $Deploy -Filter *.txt) {
+    Write-Crlf ([IO.File]::ReadAllText($txt.FullName)) (Join-Path $Out $txt.Name) (New-Object Text.UTF8Encoding $true)
+}
 
 $ErrorActionPreference = 'Continue'
 $commit = (git -C $Root rev-parse --short HEAD 2>$null)
