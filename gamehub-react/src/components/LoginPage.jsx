@@ -93,9 +93,13 @@ const LoginPage = () => {
   const effectiveMode = bootstrapStatus.needs_setup ? 'setup' : mode;
   const effectiveShopName = shopNameTouched ? shopName : (shopName || bootstrapStatus.shop_name || '');
 
+  // Once per visit to this page. fetchBootstrapStatus is a new function on every
+  // render of the app context, so listing it as a dependency re-ran this effect
+  // after each response and flooded the server with requests.
   useEffect(() => {
     fetchBootstrapStatus();
-  }, [fetchBootstrapStatus]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleLogin = async (e) => {
     e.preventDefault();

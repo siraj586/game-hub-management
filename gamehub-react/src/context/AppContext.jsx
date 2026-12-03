@@ -10,7 +10,10 @@ export const useApp = () => useContext(AppContext);
 const UNAUTHORIZED_MESSAGE = 'ليس لديك صلاحية لتنفيذ هذه العملية';
 
 // Setup Axios
-axios.defaults.baseURL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api';
+// Development talks to runserver on :8000. The built app is served by Django
+// itself, so it uses the same address it was opened from (works on the LAN too).
+axios.defaults.baseURL =
+  import.meta.env.VITE_API_URL || (import.meta.env.PROD ? '/api' : 'http://127.0.0.1:8000/api');
 
 const normalizeSession = (session) => ({
   ...session,

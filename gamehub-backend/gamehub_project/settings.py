@@ -48,7 +48,9 @@ def _env_list(name, default):
     return [item.strip() for item in raw.split(",") if item.strip()]
 
 
-_load_env_file(BASE_DIR / ".env")
+# The delivered package keeps .env, the database and backups in its own data
+# folder (outside the code) so updates can replace the code safely.
+_load_env_file(Path(os.environ.get("GAMEHUB_ENV_FILE", BASE_DIR / ".env")))
 
 RUNNING_TESTS = "test" in sys.argv
 
@@ -69,6 +71,25 @@ if not SECRET_KEY:
         )
 
 ALLOWED_HOSTS = _env_list("GAMEHUB_ALLOWED_HOSTS", ["localhost", "127.0.0.1"])
+
+
+def _this_computers_addresses():
+    """Name and IPv4 addresses of this PC, read at startup so a changed LAN IP still works."""
+    import socket
+
+    names = set()
+    try:
+        hostname = socket.gethostname()
+        names.add(hostname.lower())
+        names.update(socket.gethostbyname_ex(hostname)[2])
+    except OSError:
+        pass
+    return sorted(names)
+
+
+# Let other devices on the shop network (cashier tablet, second PC) open the app.
+if _env_bool("GAMEHUB_ALLOW_LAN", False):
+    ALLOWED_HOSTS += [h for h in _this_computers_addresses() if h not in ALLOWED_HOSTS]
 
 
 # Application definition
@@ -125,9 +146,17 @@ WSGI_APPLICATION = "gamehub_project.wsgi.application"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+        "NAME": Path(os.environ.get("GAMEHUB_DB_PATH", BASE_DIR / "db.sqlite3")),
     }
 }
+
+# Delivered package only: Django also serves the built React app (npm run build)
+# from this folder, so the shop needs a single program on a single port.
+FRONTEND_DIR = os.environ.get("GAMEHUB_FRONTEND_DIR", "")
+if FRONTEND_DIR:
+    MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
+    WHITENOISE_ROOT = FRONTEND_DIR
+    WHITENOISE_INDEX_FILE = True  # "/" serves index.html
 
 
 # Password validation

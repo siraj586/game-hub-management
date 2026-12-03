@@ -1,1 +1,5 @@
 .claude/
+
+# Offline delivery package (build-release.ps1)
+release/
+.release-cache/

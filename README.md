@@ -85,6 +85,18 @@ npm run lint
 - Backend settings live in `gamehub-backend/.env` (see `.env.example`). Set `DEBUG=False` and a `SECRET_KEY` before running on the shop PC.
 - To point the frontend at a different backend, create `gamehub-react/.env.local` and set `VITE_API_URL`.
 
+## Delivering to a Shop (offline package)
+
+```powershell
+.\build-release.ps1 -RunTests
+```
+
+This builds `release\GameHub\` (about 66 MB): portable Python with all libraries, the backend, and the built frontend served by the same server on one port. Nothing needs to be installed at the shop and no internet is needed. Your own `db.sqlite3` and `.env` are never included.
+
+At the shop: copy the `GameHub` folder from a USB stick, right-click `install.bat` → **Run as administrator**. It installs to `C:\GameHub`, creates a private `.env` with a new `SECRET_KEY`, sets up the database, starts with Windows, adds a desktop shortcut, opens the firewall for the shop network, and opens the browser. To update later, build a new package and run its `install.bat` the same way: it stops the server, backs up the database, replaces the program files, runs migrations, and keeps everything in `C:\GameHub\data`.
+
+The shop instructions (Arabic) are in `deploy/README.txt`. The launcher and scripts are in `deploy/`.
+
 ---
 
 <a id="arabic"></a>
