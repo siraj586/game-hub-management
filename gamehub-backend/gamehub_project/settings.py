@@ -187,14 +187,31 @@ if _env_bool("GAMEHUB_HTTPS", False):
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework.authentication.TokenAuthentication",
+        "api.authentication.ExpiringTokenAuthentication",
     ],
+    # Every endpoint needs a logged-in user unless it opts out explicitly
+    # (login, first-time setup). A view that forgets its permission stays closed.
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",
+    ],
+    # How many reverse proxies sit in front of Django. With 0 the client IP is
+    # always REMOTE_ADDR, so a client cannot dodge the login limit by sending a
+    # fake X-Forwarded-For header. Set to 1 behind nginx/IIS that sets it.
+    "NUM_PROXIES": int(os.environ.get("GAMEHUB_NUM_PROXIES", "0")),
     # Limits password guessing on the login and first-time setup endpoints.
     "DEFAULT_THROTTLE_RATES": {
         "login": os.environ.get("GAMEHUB_LOGIN_RATE", "10/min"),
     },
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
+
+# Login tokens stop working this many hours after they were issued.
+TOKEN_TTL_HOURS = int(os.environ.get("GAMEHUB_TOKEN_TTL_HOURS", str(24 * 7)))
+
+# The Django admin login has no rate limit and the API docs list every
+# endpoint, so both are only served in development unless turned on.
+ENABLE_ADMIN = _env_bool("GAMEHUB_ENABLE_ADMIN", DEBUG)
+ENABLE_API_DOCS = _env_bool("GAMEHUB_ENABLE_API_DOCS", DEBUG)
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "GameHub API",

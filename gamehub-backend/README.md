@@ -100,7 +100,7 @@ Default API root:
 http://127.0.0.1:8000/api/
 ```
 
-Admin panel:
+Admin panel (served only when `DEBUG=True` or `GAMEHUB_ENABLE_ADMIN=True`):
 
 ```text
 http://127.0.0.1:8000/admin/
@@ -141,6 +141,19 @@ Authenticated requests use DRF token authentication:
 Authorization: Token <token>
 ```
 
+Security rules:
+
+- Every endpoint requires login unless it is marked public (login, first-time setup status/register).
+- Tokens expire after `GAMEHUB_TOKEN_TTL_HOURS` (default 168 = 7 days).
+- `POST /api/auth/logout/` revokes the current token. Changing your own password revokes all
+  your tokens and returns a new one; an owner resetting a user's password or disabling the
+  account logs that user out everywhere.
+- Passwords must pass Django's validators: at least 8 characters, not a common password,
+  not only numbers, and not too similar to the username or email.
+- Login attempts are limited per IP (`GAMEHUB_LOGIN_RATE`). The IP is taken from the
+  connection itself; set `GAMEHUB_NUM_PROXIES` only when a reverse proxy sits in front.
+- Audit log entries are read-only. Clearing the log is owner-only and records who cleared it.
+
 ## Important API Routes
 
 | Endpoint | Purpose |
@@ -148,6 +161,7 @@ Authorization: Token <token>
 | `/api/auth/login/` | User login |
 | `/api/auth/bootstrap/status/` | Check whether first owner setup is needed |
 | `/api/auth/bootstrap/register/` | Create first owner account |
+| `/api/auth/logout/` | Revoke the current login token |
 | `/api/auth/me/` | Current authenticated user profile |
 | `/api/setup/bulk/` | Bulk setup for resources and initial settings |
 | `/api/resource-types/` | Manage device/resource categories |
@@ -166,6 +180,8 @@ Authorization: Token <token>
 | `/api/audit-logs/` | Audit log records |
 
 ## API Documentation
+
+Served only when `DEBUG=True` or `GAMEHUB_ENABLE_API_DOCS=True`.
 
 OpenAPI schema:
 

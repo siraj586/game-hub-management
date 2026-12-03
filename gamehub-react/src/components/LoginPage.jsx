@@ -21,7 +21,7 @@ const copy = {
     creating: 'جاري الإنشاء...',
     invalidCreds: 'بيانات الدخول غير صحيحة',
     passwordMismatch: 'كلمتا المرور غير متطابقتين',
-    passwordShort: 'كلمة المرور 6 أحرف على الأقل',
+    passwordShort: 'كلمة المرور 8 أحرف على الأقل، وليست كلمة شائعة أو أرقاماً فقط',
     shopRequired: 'اسم المحل مطلوب',
     userRequired: 'اسم المستخدم مطلوب',
     recentAccounts: 'حسابات سجّلت مؤخراً',
@@ -48,7 +48,7 @@ const copy = {
     creating: 'Creating account...',
     invalidCreds: 'Invalid credentials',
     passwordMismatch: 'Passwords do not match',
-    passwordShort: 'Password must be at least 6 characters',
+    passwordShort: 'Password must be at least 8 characters, not a common word or only numbers',
     shopRequired: 'Shop name is required',
     userRequired: 'Username is required',
     recentAccounts: 'Recent accounts',
@@ -120,7 +120,7 @@ const LoginPage = () => {
       setError(t.userRequired);
       return;
     }
-    if (password.length < 6) {
+    if (password.length < 8) {
       setError(t.passwordShort);
       return;
     }
@@ -334,7 +334,7 @@ const LoginPage = () => {
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         required
-                        minLength={6}
+                        minLength={8}
                         autoComplete="new-password"
                         className={inputClass}
                       />

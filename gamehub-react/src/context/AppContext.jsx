@@ -1624,6 +1624,11 @@ export const AppProvider = ({ children }) => {
   const updateOwnProfile = async (profileData) => {
     try {
       const res = await axios.patch('/auth/me/', profileData);
+      if (res.data.token) {
+        // A password change revokes old tokens; keep this device logged in.
+        localStorage.setItem('gamehub_token', res.data.token);
+        axios.defaults.headers.common['Authorization'] = `Token ${res.data.token}`;
+      }
       setCurrentUser({
         id: res.data.id,
         username: res.data.username,
@@ -1696,6 +1701,15 @@ export const AppProvider = ({ children }) => {
   };
 
   const logout = async () => {
+    // Revoke the token on the server so a copied token stops working too.
+    // Ignore failures (already expired, server offline): we log out locally anyway.
+    if (axios.defaults.headers.common['Authorization']) {
+      try {
+        await axios.post('/auth/logout/');
+      } catch {
+        // nothing to do
+      }
+    }
     clearLocalAppData({ keepPreferences: true });
     setIsAuthenticated(false);
     setHasCompletedSetup(false);

@@ -1,5 +1,7 @@
 from rest_framework import serializers
+from api.authentication import revoke_tokens
 from api.models import User, StaffPermission
+from api.passwords import password_problems
 
 
 class StaffPermissionSerializer(serializers.ModelSerializer):
@@ -36,6 +38,19 @@ class UserSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Invalid role.")
         return value
 
+    def validate(self, attrs):
+        password = attrs.get("password")
+        if password:
+            # Check against the user as it will be, so "similar to username" works.
+            candidate = User(
+                username=attrs.get("username", getattr(self.instance, "username", "")),
+                email=attrs.get("email", getattr(self.instance, "email", "")),
+            )
+            problems = password_problems(password, candidate)
+            if problems:
+                raise serializers.ValidationError({"password": problems})
+        return attrs
+
     def create(self, validated_data):
         permissions_data = validated_data.pop("staff_permissions", None)
         password = validated_data.pop("password", None)
@@ -64,6 +79,10 @@ class UserSerializer(serializers.ModelSerializer):
             instance.set_password(password)
 
         instance.save()
+
+        # A reset password or a disabled account must not keep old logins alive.
+        if password or not instance.is_active:
+            revoke_tokens(instance)
 
         if instance.role == User.ROLE_STAFF:
             StaffPermission.objects.update_or_create(

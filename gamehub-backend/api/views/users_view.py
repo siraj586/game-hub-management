@@ -6,9 +6,10 @@ from rest_framework.response import Response
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.authtoken.views import ObtainAuthToken
-from rest_framework.authtoken.models import Token
 
+from api.authentication import issue_token, rotate_token
 from api.models import User, FeatureFlag, StaffPermission
+from api.passwords import password_problems
 from .auth_view import _shop_name_from_flags, _set_shop_name
 from api.serializers import UserSerializer
 from api.throttles import LoginRateThrottle
@@ -53,7 +54,7 @@ class CustomObtainAuthToken(ObtainAuthToken):
         )
         serializer.is_valid(raise_exception=True)
         user = serializer.validated_data["user"]
-        token, _ = Token.objects.get_or_create(user=user)
+        token = issue_token(user)
 
         return Response(
             {
@@ -168,25 +169,34 @@ def _update_own_profile(request):
 
     if wants_password_change:
         new_password = data.get("new_password")
-        if len(new_password) < 6:
-            raise ValidationError({"new_password": "Password must be at least 6 characters."})
+        problems = password_problems(new_password, user)
+        if problems:
+            raise ValidationError({"new_password": problems})
         user.set_password(new_password)
+
+    if "shop_name" in data and not is_owner:
+        raise ValidationError({"shop_name": "Only the owner can rename the shop."})
 
     user.save()
 
     if "shop_name" in data:
-        if not is_owner:
-            raise ValidationError({"shop_name": "Only the owner can rename the shop."})
         _set_shop_name(data.get("shop_name"))
 
-    return user
+    # A new password logs out every other device: old tokens are revoked and
+    # this client receives a fresh one.
+    new_token = rotate_token(user) if wants_password_change else None
+    return user, new_token
 
 
 @api_view(["GET", "PATCH"])
 @permission_classes([IsAuthenticated])
 def current_user_profile(request):
+    new_token = None
     if request.method == "PATCH":
-        user = _update_own_profile(request)
+        user, new_token = _update_own_profile(request)
     else:
         user = request.user
-    return Response(_serialize_profile(user))
+    payload = _serialize_profile(user)
+    if new_token is not None:
+        payload["token"] = new_token.key
+    return Response(payload)

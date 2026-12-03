@@ -21,7 +21,7 @@ from .views import (
     CustomObtainAuthToken,
     current_user_profile,
 )
-from .views.auth_view import bootstrap_register, bootstrap_status
+from .views.auth_view import bootstrap_register, bootstrap_status, logout
 from .views.backup_view import (
     BackupAutoDetectView,
     BackupDownloadView,
@@ -51,6 +51,7 @@ urlpatterns = [
     path("auth/login/", CustomObtainAuthToken.as_view(), name="auth-login"),
     path("auth/bootstrap/status/", bootstrap_status, name="auth-bootstrap-status"),
     path("auth/bootstrap/register/", bootstrap_register, name="auth-bootstrap-register"),
+    path("auth/logout/", logout, name="auth-logout"),
     path("auth/me/", current_user_profile, name="auth-me"),
     path("setup/bulk/", BulkSetupView.as_view(), name="bulk-setup"),
     path("analytics/", AnalyticsView.as_view(), name="analytics"),

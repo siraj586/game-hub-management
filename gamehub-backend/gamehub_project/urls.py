@@ -14,6 +14,7 @@ Including another URLconf
     1. Import the include() function: from django.urls import include, path
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
+from django.conf import settings
 from django.contrib import admin
 from django.urls import path, include
 from api.views import CustomObtainAuthToken
@@ -22,24 +23,32 @@ from drf_spectacular.views import (
     SpectacularRedocView,
     SpectacularSwaggerView,
 )
+from rest_framework.permissions import AllowAny
 
 
 urlpatterns = [
-    path("admin/", admin.site.urls),
     path("api/auth/login/", CustomObtainAuthToken.as_view()),
     path("api/", include("api.urls")),
-    # Swagger UI:
-
-    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
-    path(
-        "api/schema/swagger-ui/",
-        SpectacularSwaggerView.as_view(url_name="schema"),
-        name="swagger-ui",
-    ),
-    path(
-        "api/schema/redoc/",
-        SpectacularRedocView.as_view(url_name="schema"),
-        name="redoc",
-    ),
 ]
+
+# Development only by default (see ENABLE_ADMIN in settings).
+if settings.ENABLE_ADMIN:
+    urlpatterns.append(path("admin/", admin.site.urls))
+
+# Development only by default (see ENABLE_API_DOCS in settings).
+if settings.ENABLE_API_DOCS:
+    _docs = {"permission_classes": [AllowAny]}
+    urlpatterns += [
+        path("api/schema/", SpectacularAPIView.as_view(**_docs), name="schema"),
+        path(
+            "api/schema/swagger-ui/",
+            SpectacularSwaggerView.as_view(url_name="schema", **_docs),
+            name="swagger-ui",
+        ),
+        path(
+            "api/schema/redoc/",
+            SpectacularRedocView.as_view(url_name="schema", **_docs),
+            name="redoc",
+        ),
+    ]
 

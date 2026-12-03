@@ -1,11 +1,12 @@
 from django.db import transaction
 from rest_framework import status
-from rest_framework.authtoken.models import Token
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
+from api.authentication import issue_token
 from api.models import FeatureFlag, User
+from api.passwords import password_problems
 from api.throttles import LoginRateThrottle
 
 
@@ -60,14 +61,15 @@ def bootstrap_register(request):
             {"error": "اسم المستخدم مطلوب."},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    if len(password) < 6:
-        return Response(
-            {"error": "كلمة المرور يجب أن تكون 6 أحرف على الأقل."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
     if User.objects.filter(username__iexact=username).exists():
         return Response(
             {"error": "اسم المستخدم مستخدم بالفعل."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    problems = password_problems(password, User(username=username, email=email))
+    if problems:
+        return Response(
+            {"error": " ".join(problems), "password": problems},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
@@ -79,7 +81,7 @@ def bootstrap_register(request):
     )
     _set_shop_name(shop_name or "GameHub Management")
 
-    token, _ = Token.objects.get_or_create(user=user)
+    token = issue_token(user)
     return Response(
         {
             "token": token.key,
@@ -91,3 +93,12 @@ def bootstrap_register(request):
         },
         status=status.HTTP_201_CREATED,
     )
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def logout(request):
+    """Revoke the token this request was made with."""
+    if request.auth is not None:
+        request.auth.delete()
+    return Response(status=status.HTTP_204_NO_CONTENT)
