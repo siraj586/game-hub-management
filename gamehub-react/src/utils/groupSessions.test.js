@@ -5,6 +5,7 @@ import {
   buildActiveSessionDisplayItems,
   computeBulkPrepaidPreview,
   computeGroupTotals,
+  computeSessionDisplayCost,
 } from './groupSessions.js';
 
 describe('groupSessions helpers', () => {
@@ -55,5 +56,38 @@ describe('groupSessions helpers', () => {
       splitMode: 'per_station',
     });
     assert.deepEqual(perStation, { perStation: 5, groupTotal: 20, hoursPerStation: 1 });
+
+    // Edge cases: zero/negative amounts and zero hourly rate
+    assert.equal(computeBulkPrepaidPreview({ amount: 0, stationCount: 3, hourlyRate: 5 }), null);
+    assert.equal(computeBulkPrepaidPreview({ amount: -10, stationCount: 3, hourlyRate: 5 }), null);
+    assert.deepEqual(
+      computeBulkPrepaidPreview({ amount: 10, stationCount: 3, hourlyRate: 0, splitMode: 'total' }),
+      { perStation: 3.33, groupTotal: 10, hoursPerStation: null },
+    );
+  });
+
+  it('computes live POSTPAID display cost accurately across closed transfer segments, pauses, and orders', () => {
+    const start = new Date('2026-12-03T10:00:00Z');
+    const now = new Date('2026-12-03T11:15:00Z'); // 75m elapsed
+    // 15m paused => 60m active; first 30m closed on PC ($2.00), next 30m on PS ($6/hr => $3.00), orders $2, discount $0.50 => $6.50
+    const cost = computeSessionDisplayCost(
+      {
+        sessionType: 'POST',
+        endTime: null,
+        startTime: start.toISOString(),
+        totalPausedMs: 15 * 60 * 1000,
+        effectiveRate: '6.00',
+        ordersCost: '2.00',
+        discount: '0.50',
+        liveCost: '0',
+        metadata: { segment_active_offset_ms: 30 * 60 * 1000 },
+        billingSegments: [
+          { station: 'PC-01', cost: '2.00', isCurrent: false },
+          { station: 'PS-01', cost: '0.00', isCurrent: true },
+        ],
+      },
+      now,
+    );
+    assert.equal(Number(cost.toFixed(2)), 6.5);
   });
 });

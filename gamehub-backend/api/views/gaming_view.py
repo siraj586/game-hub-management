@@ -1757,13 +1757,17 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
             ]
         )
 
+        def _rollback_error(message, status_code=status.HTTP_400_BAD_REQUEST):
+            transaction.set_rollback(True)
+            return Response({"error": message}, status=status_code)
+
         for order_id in request.data.get("removeOrderIds", []):
             try:
                 order = session.orders.select_related("inventory_item").get(id=order_id)
             except SessionOrder.DoesNotExist:
-                return Response(
-                    {"error": f"Order {order_id} was not found in this session."},
-                    status=status.HTTP_404_NOT_FOUND,
+                return _rollback_error(
+                    f"Order {order_id} was not found in this session.",
+                    status.HTTP_404_NOT_FOUND,
                 )
             if order.inventory_item:
                 item = InventoryItem.objects.select_for_update().get(id=order.inventory_item_id)
@@ -1778,16 +1782,13 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                     id=item.get("orderId")
                 )
             except SessionOrder.DoesNotExist:
-                return Response(
-                    {"error": f"Order {item.get('orderId')} was not found in this session."},
-                    status=status.HTTP_404_NOT_FOUND,
+                return _rollback_error(
+                    f"Order {item.get('orderId')} was not found in this session.",
+                    status.HTTP_404_NOT_FOUND,
                 )
             quantity = self._parse_positive_quantity(item.get("quantity"))
             if quantity is None:
-                return Response(
-                    {"error": "Order quantity must be greater than zero."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+                return _rollback_error("Order quantity must be greater than zero.")
             diff = quantity - order.quantity
             if diff and order.inventory_item:
                 inventory_item = InventoryItem.objects.select_for_update().get(
@@ -1795,9 +1796,8 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                 )
                 if inventory_item.track_stock:
                     if diff > 0 and inventory_item.quantity_in_stock < diff:
-                        return Response(
-                            {"error": f"Insufficient stock for {inventory_item.name}."},
-                            status=status.HTTP_400_BAD_REQUEST,
+                        return _rollback_error(
+                            f"Insufficient stock for {inventory_item.name}."
                         )
                     inventory_item.quantity_in_stock -= diff
                     inventory_item.save(update_fields=["quantity_in_stock"])
@@ -1807,25 +1807,21 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
         for item in request.data.get("addOrders", []):
             quantity = self._parse_positive_quantity(item.get("quantity", 1))
             if quantity is None:
-                return Response(
-                    {"error": "Order quantity must be greater than zero."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+                return _rollback_error("Order quantity must be greater than zero.")
             inventory_item = (
                 InventoryItem.objects.select_for_update()
                 .filter(id=item.get("inventoryItemId"), is_active=True)
                 .first()
             )
             if not inventory_item:
-                return Response(
-                    {"error": "Inventory item not found."},
-                    status=status.HTTP_404_NOT_FOUND,
+                return _rollback_error(
+                    "Inventory item not found.",
+                    status.HTTP_404_NOT_FOUND,
                 )
             if inventory_item.track_stock:
                 if inventory_item.quantity_in_stock < quantity:
-                    return Response(
-                        {"error": f"Insufficient stock for {inventory_item.name}."},
-                        status=status.HTTP_400_BAD_REQUEST,
+                    return _rollback_error(
+                        f"Insufficient stock for {inventory_item.name}."
                     )
                 inventory_item.quantity_in_stock -= quantity
                 inventory_item.save(update_fields=["quantity_in_stock"])
