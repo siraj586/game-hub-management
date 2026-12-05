@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { hasPermission } from '../utils/permissions';
 import {
-  BASE_CURRENCY,
-  convertMoney,
+  baseToComparison,
   formatCurrencyAmount,
-  getCurrencyOptions,
+  getComparisonCurrency,
+  getFineCurrencyStep,
+  isComparisonCurrencyEnabled,
 } from '../utils/currency';
 import { computeBulkPrepaidPreview } from '../utils/groupSessions';
 
@@ -28,6 +29,7 @@ const SessionForm = () => {
     isStationActive,
     permissions,
     currencySettings,
+    baseCurrency,
     showAlert,
     t,
   } = useApp();
@@ -41,7 +43,6 @@ const SessionForm = () => {
   const [selectedTierId, setSelectedTierId] = useState('');
   const [sessionType, setSessionType] = useState('PRE');
   const [durationHours, setDurationHours] = useState(1);
-  const [paymentCurrency, setPaymentCurrency] = useState(BASE_CURRENCY);
   const [prepaidAmount, setPrepaidAmount] = useState('');
   const [prepaidSplitMode, setPrepaidSplitMode] = useState('total');
 
@@ -62,20 +63,18 @@ const SessionForm = () => {
     || stations.find(station => !station.isStopped && !isStationActive(station.code))
     || stations[0];
   const selectedStationId = selectedStation?.code || '';
-  const currencyOptions = getCurrencyOptions(currencySettings);
-  const selectedPaymentCurrency = currencyOptions.some(option => option.code === paymentCurrency)
-    ? paymentCurrency
-    : BASE_CURRENCY;
-  const prepaidUsdPreview = prepaidAmount
-    ? convertMoney(prepaidAmount, selectedPaymentCurrency, BASE_CURRENCY, currencySettings)
-    : null;
-  const prepaidLocalPreview = prepaidUsdPreview !== null && selectedPaymentCurrency === BASE_CURRENCY && currencyOptions.length > 1
-    ? convertMoney(prepaidUsdPreview, BASE_CURRENCY, currencyOptions[1].code, currencySettings)
-    : null;
+  const fineStep = getFineCurrencyStep(baseCurrency);
+  const comparisonEnabled = isComparisonCurrencyEnabled(currencySettings);
+  const comparisonCurrency = getComparisonCurrency(currencySettings);
+  const prepaidBaseAmount = prepaidAmount ? Number(prepaidAmount) : null;
+  const prepaidComparisonPreview =
+    prepaidBaseAmount !== null && comparisonEnabled
+      ? baseToComparison(prepaidBaseAmount, currencySettings)
+      : null;
   const bulkPrepaidPreview =
-    bulkMode && sessionType === 'PRE' && prepaidUsdPreview !== null && validBulkStations.length > 0
+    bulkMode && sessionType === 'PRE' && prepaidBaseAmount !== null && validBulkStations.length > 0
       ? computeBulkPrepaidPreview({
-          amount: prepaidUsdPreview,
+          amount: prepaidBaseAmount,
           stationCount: validBulkStations.length,
           hourlyRate: pricePerHour,
           splitMode: prepaidSplitMode,
@@ -110,7 +109,7 @@ const SessionForm = () => {
       deviceType: selectedDeviceType,
       sessionType: strategy === 'HOURLY' ? sessionType : 'POST',
       pricingTierId: selectedTier?.id || null,
-      paymentCurrency: selectedPaymentCurrency,
+      paymentCurrency: baseCurrency,
       prepaidAmount: (strategy === 'HOURLY' && sessionType === 'PRE' && prepaidAmount) ? parseFloat(prepaidAmount) : null,
       durationHours: (strategy === 'HOURLY' && sessionType === 'PRE') ? parseFloat(durationHours) : null,
     };
@@ -289,7 +288,7 @@ const SessionForm = () => {
                   : 'dark:bg-gray-700/60 bg-gray-50 dark:border-gray-600 border-gray-300 dark:text-gray-200 text-gray-700 hover:border-rose-400'
               }`}
             >
-              {t('standard_rate')} (${Number(activeDevice?.base_price || 0).toFixed(2)})
+              {t('standard_rate')} ({formatCurrencyAmount(activeDevice?.base_price || 0, baseCurrency)})
             </button>
             {pricingTiers.map((tier) => {
               const active = selectedTier?.id === tier.id;
@@ -304,7 +303,7 @@ const SessionForm = () => {
                       : 'dark:bg-gray-700/60 bg-gray-50 dark:border-gray-600 border-gray-300 dark:text-gray-200 text-gray-700 hover:border-rose-400'
                   }`}
                 >
-                  {tier.label} (${Number(tier.price || 0).toFixed(2)})
+                  {tier.label} ({formatCurrencyAmount(tier.price || 0, baseCurrency)})
                 </button>
               );
             })}
@@ -326,7 +325,9 @@ const SessionForm = () => {
             </select>
           </div>
           <div>
-            <label className="block text-sm font-medium dark:text-gray-300 text-gray-700">{t('price_hr')}</label>
+            <label className="block text-sm font-medium dark:text-gray-300 text-gray-700">
+              {t('price_hr')} ({baseCurrency})
+            </label>
             <input
               type="number"
               step="0.5"
@@ -348,84 +349,73 @@ const SessionForm = () => {
               className={`mt-1 w-full px-4 py-2 rounded-xl border focus:ring-rose-500 dark:bg-gray-700 bg-gray-50 dark:border-gray-600 border-gray-300 dark:text-white transition-opacity ${sessionType === 'POST' ? 'opacity-50 cursor-not-allowed' : ''}`}
             />
           </div>
-          <div className="col-span-3 grid grid-cols-3 gap-3">
-            <div>
-              <label className="block text-sm font-medium dark:text-gray-300 text-gray-700">Currency</label>
-              <select
-                value={selectedPaymentCurrency}
-                onChange={e => setPaymentCurrency(e.target.value)}
-                className="mt-1 w-full px-3 py-2 rounded-xl border focus:ring-rose-500 dark:bg-gray-700 bg-white dark:border-gray-600 border-gray-300 dark:text-white"
-              >
-                {currencyOptions.map(option => (
-                  <option key={option.code} value={option.code}>{option.label}</option>
-                ))}
-              </select>
-            </div>
-            <div className="col-span-2">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <label className="block text-sm font-medium dark:text-gray-300 text-gray-700">Prepaid Amount</label>
-                {bulkMode && sessionType === 'PRE' && (
-                  <div className="inline-flex rounded-lg border dark:border-gray-600 border-gray-300 overflow-hidden text-[10px] font-bold">
-                    <button
-                      type="button"
-                      onClick={() => setPrepaidSplitMode('total')}
-                      className={`px-2 py-0.5 transition ${
-                        prepaidSplitMode === 'total'
-                          ? 'bg-indigo-600 text-white'
-                          : 'dark:bg-gray-800 bg-gray-100 dark:text-gray-300 text-gray-600'
-                      }`}
-                    >
-                      {t('prepaid_split_total')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPrepaidSplitMode('per_station')}
-                      className={`px-2 py-0.5 transition ${
-                        prepaidSplitMode === 'per_station'
-                          ? 'bg-indigo-600 text-white'
-                          : 'dark:bg-gray-800 bg-gray-100 dark:text-gray-300 text-gray-600'
-                      }`}
-                    >
-                      {t('prepaid_split_per_station')}
-                    </button>
-                  </div>
-                )}
-              </div>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={prepaidAmount}
-                onChange={e => setPrepaidAmount(e.target.value)}
-                disabled={sessionType === 'POST'}
-                className={`mt-1 w-full px-4 py-2 rounded-xl border focus:ring-rose-500 dark:bg-gray-700 bg-gray-50 dark:border-gray-600 border-gray-300 dark:text-white transition-opacity ${sessionType === 'POST' ? 'opacity-50 cursor-not-allowed' : ''}`}
-              />
-              {sessionType === 'PRE' && prepaidAmount && (
-                <div className="mt-1 space-y-0.5 text-xs dark:text-gray-400 text-gray-500">
-                  {bulkPrepaidPreview ? (
-                    <p className="font-bold text-indigo-600 dark:text-indigo-300">
-                      {t('prepaid_group_preview')
-                        .replace('{perStation}', formatCurrencyAmount(bulkPrepaidPreview.perStation, BASE_CURRENCY))
-                        .replace('{hours}', bulkPrepaidPreview.hoursPerStation ?? '—')
-                        .replace('{total}', formatCurrencyAmount(bulkPrepaidPreview.groupTotal, BASE_CURRENCY))}
-                    </p>
-                  ) : (
-                    <p>
-                      {prepaidUsdPreview === null
-                        ? 'Set a valid exchange rate'
-                        : `Converted: ${formatCurrencyAmount(prepaidUsdPreview, BASE_CURRENCY)}${prepaidLocalPreview !== null ? ` / ${formatCurrencyAmount(prepaidLocalPreview, currencyOptions[1].code)}` : ''}`}
-                    </p>
-                  )}
+          <div className="col-span-3">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <label className="block text-sm font-medium dark:text-gray-300 text-gray-700">
+                Prepaid Amount ({baseCurrency})
+              </label>
+              {bulkMode && sessionType === 'PRE' && (
+                <div className="inline-flex rounded-lg border dark:border-gray-600 border-gray-300 overflow-hidden text-[10px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setPrepaidSplitMode('total')}
+                    className={`px-2 py-0.5 transition ${
+                      prepaidSplitMode === 'total'
+                        ? 'bg-indigo-600 text-white'
+                        : 'dark:bg-gray-800 bg-gray-100 dark:text-gray-300 text-gray-600'
+                    }`}
+                  >
+                    {t('prepaid_split_total')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPrepaidSplitMode('per_station')}
+                    className={`px-2 py-0.5 transition ${
+                      prepaidSplitMode === 'per_station'
+                        ? 'bg-indigo-600 text-white'
+                        : 'dark:bg-gray-800 bg-gray-100 dark:text-gray-300 text-gray-600'
+                    }`}
+                  >
+                    {t('prepaid_split_per_station')}
+                  </button>
                 </div>
               )}
             </div>
+            <input
+              type="number"
+              step={fineStep}
+              min="0"
+              value={prepaidAmount}
+              onChange={e => setPrepaidAmount(e.target.value)}
+              disabled={sessionType === 'POST'}
+              className={`mt-1 w-full px-4 py-2 rounded-xl border focus:ring-rose-500 dark:bg-gray-700 bg-gray-50 dark:border-gray-600 border-gray-300 dark:text-white transition-opacity ${sessionType === 'POST' ? 'opacity-50 cursor-not-allowed' : ''}`}
+            />
+            {sessionType === 'PRE' && prepaidAmount && (
+              <div className="mt-1 space-y-0.5 text-xs dark:text-gray-400 text-gray-500">
+                {bulkPrepaidPreview ? (
+                  <p className="font-bold text-indigo-600 dark:text-indigo-300">
+                    {t('prepaid_group_preview')
+                      .replace('{perStation}', formatCurrencyAmount(bulkPrepaidPreview.perStation, baseCurrency))
+                      .replace('{hours}', bulkPrepaidPreview.hoursPerStation ?? '—')
+                      .replace('{total}', formatCurrencyAmount(bulkPrepaidPreview.groupTotal, baseCurrency))}
+                  </p>
+                ) : (
+                  <p>
+                    {formatCurrencyAmount(prepaidBaseAmount, baseCurrency)}
+                    {prepaidComparisonPreview !== null
+                      ? ` (≈ ${formatCurrencyAmount(prepaidComparisonPreview, comparisonCurrency)})`
+                      : ''}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3">
           <div>
             <label className="block text-sm font-medium dark:text-gray-300 text-gray-700">
-              {strategy === 'PER_GAME' ? t('price_per_game') : t('fixed_cost')}
+              {strategy === 'PER_GAME' ? t('price_per_game') : t('fixed_cost')} ({baseCurrency})
             </label>
             <input
               type="number"

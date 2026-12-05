@@ -4,13 +4,13 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from rest_framework import serializers
 from api.business_day import business_today, day_bounds
-from api.currency import BASE_CURRENCY, convert_money, get_currency_settings, round_money
+from api.currency import convert_money, get_base_currency, get_currency_settings, round_money
 from api.models import Session, SessionOrder, ResourceType, ResourceUnit
 
 class SessionOrderSerializer(serializers.ModelSerializer):
     name = serializers.CharField(source="item_name", read_only=True)
     price = serializers.DecimalField(
-        source="total_price", max_digits=10, decimal_places=2, read_only=True
+        source="total_price", max_digits=18, decimal_places=2, read_only=True
     )
     time = serializers.DateTimeField(source="timestamp", read_only=True)
 
@@ -196,13 +196,13 @@ class SessionCreateSerializer(serializers.Serializer):
         max_length=60, required=False, allow_null=True, allow_blank=True
     )
     pricePerHour = serializers.DecimalField(
-        max_digits=10, decimal_places=2, required=False, allow_null=True
+        max_digits=14, decimal_places=2, required=False, allow_null=True
     )
     fixedPrice = serializers.DecimalField(
-        max_digits=10, decimal_places=2, required=False, allow_null=True
+        max_digits=14, decimal_places=2, required=False, allow_null=True
     )
     priceCurrency = serializers.CharField(
-        max_length=3, required=False, default=BASE_CURRENCY, allow_blank=True
+        max_length=3, required=False, allow_blank=True, allow_null=True
     )
     paymentCurrency = serializers.CharField(
         max_length=3, required=False, allow_null=True, allow_blank=True
@@ -251,7 +251,8 @@ class SessionCreateSerializer(serializers.Serializer):
         attrs["resource_unit"] = unit
 
         settings = get_currency_settings()
-        price_currency = (attrs.get("priceCurrency") or BASE_CURRENCY).strip().upper()
+        base_currency = get_base_currency(settings)
+        price_currency = (attrs.get("priceCurrency") or base_currency).strip().upper()
         for price_field in ["pricePerHour", "fixedPrice"]:
             if attrs.get(price_field) is None:
                 continue
@@ -259,7 +260,7 @@ class SessionCreateSerializer(serializers.Serializer):
                 attrs[price_field] = convert_money(
                     attrs[price_field],
                     price_currency,
-                    BASE_CURRENCY,
+                    base_currency,
                     settings=settings,
                 )
             except DjangoValidationError as exc:
@@ -302,7 +303,7 @@ class SessionCreateSerializer(serializers.Serializer):
                 prepaid_amount_usd = convert_money(
                     prepaid_amount,
                     payment_currency,
-                    BASE_CURRENCY,
+                    base_currency,
                     settings=settings,
                 )
             except DjangoValidationError as exc:

@@ -22,13 +22,13 @@ class Session(models.Model):
     )
 
     custom_price_per_hour = models.DecimalField(
-        max_digits=10, decimal_places=2, null=True, blank=True
+        max_digits=14, decimal_places=2, null=True, blank=True
     )
     fixed_price = models.DecimalField(
-        max_digits=10, decimal_places=2, null=True, blank=True
+        max_digits=14, decimal_places=2, null=True, blank=True
     )
     prepaid_amount_usd = models.DecimalField(
-        max_digits=12, decimal_places=2, null=True, blank=True
+        max_digits=18, decimal_places=2, null=True, blank=True
     )
     original_payment_currency = models.CharField(max_length=3, blank=True, default="USD")
     original_payment_amount = models.DecimalField(
@@ -38,7 +38,7 @@ class Session(models.Model):
     duration_hours = models.DecimalField(
         max_digits=6, decimal_places=2, null=True, blank=True
     )
-    discount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    discount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
 
     start_time = models.DateTimeField(default=timezone.now)
     planned_end_time = models.DateTimeField(null=True, blank=True)
@@ -49,7 +49,7 @@ class Session(models.Model):
     total_paused_ms = models.BigIntegerField(default=0)
 
     final_cost = models.DecimalField(
-        max_digits=12, decimal_places=2, null=True, blank=True
+        max_digits=18, decimal_places=2, null=True, blank=True
     )
     final_duration_minutes = models.DecimalField(
         max_digits=10, decimal_places=2, null=True, blank=True
@@ -229,9 +229,9 @@ class SessionOrder(models.Model):
     )
     item_name = models.CharField(max_length=150)
     quantity = models.PositiveIntegerField(default=1)
-    unit_price = models.DecimalField(max_digits=10, decimal_places=2)
-    unit_cost = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    total_price = models.DecimalField(max_digits=10, decimal_places=2)
+    unit_price = models.DecimalField(max_digits=14, decimal_places=2)
+    unit_cost = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    total_price = models.DecimalField(max_digits=18, decimal_places=2)
     is_made_to_order = models.BooleanField(default=False)
     note = models.CharField(max_length=200, blank=True, default="")
     timestamp = models.DateTimeField(auto_now_add=True)

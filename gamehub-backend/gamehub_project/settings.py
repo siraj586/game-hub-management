@@ -147,6 +147,9 @@ DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": Path(os.environ.get("GAMEHUB_DB_PATH", BASE_DIR / "db.sqlite3")),
+        "OPTIONS": {
+            "timeout": 20,
+        },
     }
 }
 

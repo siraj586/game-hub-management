@@ -1,3 +1,5 @@
+import { formatCurrencyAmount } from './currency.js';
+
 export const formatDuration = (minutes) => {
   if (!minutes && minutes !== 0) return "0h 0m";
   const hrs = Math.floor(minutes / 60);
@@ -14,7 +16,7 @@ export const formatRemaining = (ms) => {
   return `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 };
 
-export const formatMoney = (value) => `$${Number(value || 0).toFixed(2)} USD`;
+export const formatMoney = (value, currency = 'USD') => formatCurrencyAmount(value, currency);
 
 export const formatSessionNumber = (session) => {
   if (!session) return '';

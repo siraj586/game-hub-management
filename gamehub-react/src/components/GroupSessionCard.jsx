@@ -38,6 +38,7 @@ const GroupSessionCard = ({
   const {
     darkMode,
     devices,
+    formatBaseMoney,
     togglePauseSession,
     toggleGroupPause,
     endSession,
@@ -132,7 +133,7 @@ const GroupSessionCard = ({
           <div className="text-end">
             <p className="text-[10px] font-bold uppercase text-gray-400">{t('group_total')}</p>
             <p className="text-2xl font-black text-amber-500 font-mono">
-              ${totals.totalCost.toFixed(2)} USD
+              {formatBaseMoney(totals.totalCost)}
             </p>
           </div>
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -234,7 +235,7 @@ const GroupSessionCard = ({
                   ) : null}
 
                   <span className="text-xs text-gray-400 font-mono">
-                    ${Number(session.effectiveRate || 0).toFixed(2)}/h
+                    {formatBaseMoney(session.effectiveRate || 0)}/h
                   </span>
                 </div>
 
@@ -253,7 +254,7 @@ const GroupSessionCard = ({
                       {timerText}
                     </span>
                     <span className="font-mono font-black text-base text-amber-500 min-w-[74px] text-end">
-                      ${stationCost.toFixed(2)}
+                      {formatBaseMoney(stationCost)}
                     </span>
                   </div>
 
@@ -374,7 +375,7 @@ const GroupSessionCard = ({
                       </span>
                       {!seg.isCurrent && (
                         <span className="opacity-75">
-                          ({formatDuration(seg.durationMinutes)} · ${Number(seg.cost || 0).toFixed(2)})
+                          ({formatDuration(seg.durationMinutes)} · {formatBaseMoney(seg.cost || 0)})
                         </span>
                       )}
                     </span>
@@ -396,7 +397,7 @@ const GroupSessionCard = ({
                         {order.item_name}
                         {order.note ? <span className="ms-1 opacity-75 font-normal">({order.note})</span> : null}
                       </span>
-                      <span className="opacity-60">${parseFloat(order.total_price).toFixed(2)}</span>
+                      <span className="opacity-60">{formatBaseMoney(parseFloat(order.total_price))}</span>
                       {!isEnded && canRemoveOrder && (
                         <button
                           type="button"

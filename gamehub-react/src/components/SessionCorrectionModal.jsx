@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { isItemAvailable, isItemTracked } from '../utils/cafe';
+import { getFineCurrencyStep } from '../utils/currency';
 
 const toLocalInput = (value) => {
   if (!value) return '';
@@ -11,7 +12,8 @@ const toLocalInput = (value) => {
 };
 
 const SessionCorrectionModal = ({ session, onClose }) => {
-  const { cafeItems, correctSession, showAlert, t } = useApp();
+  const { cafeItems, baseCurrency, correctSession, showAlert, t } = useApp();
+  const fineStep = getFineCurrencyStep(baseCurrency);
   const [customerName, setCustomerName] = useState(session?.name || '');
   const [startTime, setStartTime] = useState(toLocalInput(session?.startTime));
   const [endTime, setEndTime] = useState(toLocalInput(session?.endTime));
@@ -149,8 +151,8 @@ const SessionCorrectionModal = ({ session, onClose }) => {
                 className="w-full px-3 py-2 rounded-lg border dark:bg-gray-900 dark:border-gray-700 dark:text-white" />
             </label>
             <label className="block">
-              <span className="block text-[11px] font-semibold text-gray-500 mb-1">Discount ($)</span>
-              <input type="number" min="0" step="0.01" value={discount} onChange={e => setDiscount(e.target.value)}
+              <span className="block text-[11px] font-semibold text-gray-500 mb-1">Discount ({baseCurrency})</span>
+              <input type="number" min="0" step={fineStep} value={discount} onChange={e => setDiscount(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border dark:bg-gray-900 dark:border-gray-700 dark:text-white" />
             </label>
           </div>

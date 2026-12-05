@@ -8,7 +8,6 @@ const NAV_ITEMS = [
   { id: 'sales', icon: 'fa-shopping-cart', labelKey: 'nav_sales', anyPerm: ['can_create_standalone_sale', 'can_manage_inventory', 'can_update_stock'] },
   { id: 'analytics', icon: 'fa-chart-pie', labelKey: 'nav_analytics', anyPerm: ['can_view_shift_report'], flag: 'view_analytics' },
   { id: 'reports', icon: 'fa-file-lines', labelKey: 'nav_reports', anyPerm: ['can_view_shift_report'], flag: 'view_analytics' },
-  { id: 'settings', icon: 'fa-cog', labelKey: 'nav_settings', admin: true },
 ];
 
 const AppLayout = ({
@@ -32,7 +31,6 @@ const AppLayout = ({
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
 
   const visibleNav = NAV_ITEMS.filter((item) => {
-    if (item.admin && !canOpenAdminPanel) return false;
     if (item.perm && !hasPermission(permissions, item.perm)) return false;
     if (item.anyPerm && !item.anyPerm.some((p) => hasPermission(permissions, p)) && !permissions?.[item.flag]) {
       return false;
@@ -76,6 +74,21 @@ const AppLayout = ({
                 title={t('edit_profile')}
               >
                 {currentUser.username?.charAt(0).toUpperCase()}
+              </button>
+            )}
+            {canOpenAdminPanel && (
+              <button
+                type="button"
+                onClick={() => onNavigate('settings')}
+                className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-bold transition ${
+                  currentPage === 'settings'
+                    ? 'bg-rose-500 text-white shadow-sm'
+                    : 'dark:bg-gray-800 bg-gray-100 dark:text-gray-300 text-gray-700 hover:text-rose-500 dark:hover:text-rose-400 hover:ring-2 hover:ring-rose-500/30'
+                }`}
+                title={t('nav_settings')}
+              >
+                <i className="fas fa-cog text-sm" />
+                <span className="hidden sm:inline">{t('nav_settings')}</span>
               </button>
             )}
             <button type="button" onClick={toggleLanguage} className="p-2 rounded-lg text-blue-500 dark:bg-gray-800 bg-gray-100 text-sm font-bold">

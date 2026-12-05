@@ -566,3 +566,46 @@ class ComplexEdgeCaseTests(BaseAPITestCase):
         self.assertEqual(session.customer_name, "Original Name")
         self.assertEqual(order.quantity, 1)
         self.assertEqual(self.cola.quantity_in_stock, 4)
+
+    def test_10_sqlite_wal_signal_configures_file_backed_database(self):
+        """File-backed SQLite connections enable WAL mode and busy_timeout for offline crash resilience."""
+        import sqlite3
+        import tempfile
+        from pathlib import Path
+        from api.apps import _configure_sqlite_connection
+
+        class _FakeConn:
+            vendor = "sqlite"
+
+            def __init__(self, path):
+                self.settings_dict = {"NAME": str(path)}
+                self._raw = sqlite3.connect(str(path))
+
+            def cursor(self):
+                class _CursorCtx:
+                    def __init__(self, raw):
+                        self._cur = raw.cursor()
+
+                    def __enter__(self):
+                        return self._cur
+
+                    def __exit__(self, *args):
+                        self._cur.close()
+
+                return _CursorCtx(self._raw)
+
+            def close(self):
+                self._raw.close()
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = Path(tmpdir) / "offline_test.sqlite3"
+            conn = _FakeConn(db_path)
+            try:
+                _configure_sqlite_connection(None, conn)
+                with conn.cursor() as cur:
+                    journal_mode = cur.execute("PRAGMA journal_mode;").fetchone()[0]
+                    busy_timeout = cur.execute("PRAGMA busy_timeout;").fetchone()[0]
+                self.assertEqual(journal_mode.lower(), "wal")
+                self.assertEqual(busy_timeout, 15000)
+            finally:
+                conn.close()

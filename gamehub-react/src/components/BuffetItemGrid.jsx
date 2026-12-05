@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
+import { useApp } from '../context/AppContext';
 import { isItemAvailable, isItemTracked } from '../utils/cafe';
+import { formatCurrencyAmount } from '../utils/currency';
 
 const BuffetItemGrid = ({
   items,
@@ -11,6 +13,7 @@ const BuffetItemGrid = ({
   allCategoriesLabel = 'All',
   columns = 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4',
 }) => {
+  const { baseCurrency } = useApp();
   const [selectedCategory, setSelectedCategory] = useState('all');
 
   const categories = useMemo(() => {
@@ -101,13 +104,8 @@ const BuffetItemGrid = ({
                 {item.name}
               </span>
               <span className="text-amber-600 dark:text-amber-400 font-black">
-                ${item.price.toFixed(2)} USD
+                {formatCurrencyAmount(item.price, baseCurrency)}
               </span>
-              {item.local_price !== null && item.local_price !== undefined && (
-                <span className="text-[10px] text-gray-500 dark:text-gray-400">
-                  {item.local_price.toFixed(2)} {item.local_currency_code}
-                </span>
-              )}
               {tracked ? (
                 <>
                   <span

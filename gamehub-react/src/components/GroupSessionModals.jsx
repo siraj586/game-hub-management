@@ -1,11 +1,18 @@
 import { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { formatDuration, formatSessionTitle } from '../utils/helpers';
+import {
+  baseToComparison,
+  formatCurrencyAmount,
+  getComparisonCurrency,
+  getCurrencyStep,
+  isComparisonCurrencyEnabled,
+} from '../utils/currency';
 import { computeGroupTotals, computeSessionDisplayCost } from '../utils/groupSessions';
 import { hasPermission } from '../utils/permissions';
 
 export const AddStationToGroupModal = ({ group, onClose }) => {
-  const { devices, isStationActive, addStationToGroup, t } = useApp();
+  const { devices, baseCurrency, isStationActive, addStationToGroup, t } = useApp();
   const [selectedStation, setSelectedStation] = useState('');
   const [selectedTierId, setSelectedTierId] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -87,7 +94,7 @@ export const AddStationToGroupModal = ({ group, onClose }) => {
                 >
                   {availableOptions.map((opt) => (
                     <option key={opt.code} value={opt.code}>
-                      {opt.deviceName} — {opt.code} (${opt.basePrice.toFixed(2)}/h)
+                      {opt.deviceName} — {opt.code} ({formatCurrencyAmount(opt.basePrice, baseCurrency)}/h)
                     </option>
                   ))}
                 </select>
@@ -108,7 +115,7 @@ export const AddStationToGroupModal = ({ group, onClose }) => {
                           : 'dark:bg-gray-900 bg-gray-50 dark:border-gray-700 border-gray-300 dark:text-gray-300 text-gray-700'
                       }`}
                     >
-                      {t('standard_rate')} (${effectiveStation.basePrice.toFixed(2)})
+                      {t('standard_rate')} ({formatCurrencyAmount(effectiveStation.basePrice, baseCurrency)})
                     </button>
                     {effectiveStation.pricingTiers.map((tier) => (
                       <button
@@ -121,7 +128,7 @@ export const AddStationToGroupModal = ({ group, onClose }) => {
                             : 'dark:bg-gray-900 bg-gray-50 dark:border-gray-700 border-gray-300 dark:text-gray-300 text-gray-700'
                         }`}
                       >
-                        {tier.label} (${Number(tier.price || 0).toFixed(2)})
+                        {tier.label} ({formatCurrencyAmount(tier.price || 0, baseCurrency)})
                       </button>
                     ))}
                   </div>
@@ -154,13 +161,12 @@ export const AddStationToGroupModal = ({ group, onClose }) => {
 };
 
 export const EndGroupModal = ({ group, onClose }) => {
-  const { currencySettings, endGroupAll, permissions, t } = useApp();
-  const dualCurrencyEnabled = currencySettings?.local_currency_enabled;
-  const localCurrencyCode = currencySettings?.local_currency_code || 'LOCAL';
-  const localRate = Number(currencySettings?.local_units_per_usd || 1);
+  const { currencySettings, baseCurrency, formatBaseMoney, endGroupAll, permissions, t } = useApp();
+  const comparisonEnabled = isComparisonCurrencyEnabled(currencySettings);
+  const comparisonCurrency = getComparisonCurrency(currencySettings);
   const canDiscount = hasPermission(permissions, 'can_apply_discount');
+  const discountStep = getCurrencyStep(baseCurrency);
 
-  const [paymentCurrency, setPaymentCurrency] = useState(dualCurrencyEnabled ? '' : 'USD');
   const [discount, setDiscount] = useState(0);
   const [submitting, setSubmitting] = useState(false);
 
@@ -170,14 +176,12 @@ export const EndGroupModal = ({ group, onClose }) => {
   const totals = computeGroupTotals(group.sessions, now);
   const parsedDiscount = Math.max(0, Number(discount || 0));
   const finalTotal = Math.max(0, Number((totals.totalCost - parsedDiscount).toFixed(2)));
-  const localTotal = Math.round(finalTotal * localRate);
-  const currencyChosen = Boolean(paymentCurrency);
+  const comparisonTotal = comparisonEnabled ? baseToComparison(finalTotal, currencySettings) : null;
   const firstSession = group.activeSessions[0] || group.sessions[0];
 
   const handleConfirm = async () => {
-    if (!currencyChosen) return;
     setSubmitting(true);
-    const res = await endGroupAll(group.groupId, paymentCurrency, parsedDiscount);
+    const res = await endGroupAll(group.groupId, baseCurrency, parsedDiscount);
     setSubmitting(false);
     if (res.success) onClose();
   };
@@ -232,10 +236,10 @@ export const EndGroupModal = ({ group, onClose }) => {
                         {formatDuration(s.durationMinutes || 0)}
                       </td>
                       <td className="px-3 py-2 text-end font-mono">
-                        ${Number(s.ordersCost || 0).toFixed(2)}
+                        {formatBaseMoney(s.ordersCost || 0)}
                       </td>
                       <td className="px-3 py-2 text-end font-mono font-bold text-amber-500">
-                        ${cost.toFixed(2)}
+                        {formatBaseMoney(cost)}
                       </td>
                     </tr>
                   );
@@ -247,12 +251,12 @@ export const EndGroupModal = ({ group, onClose }) => {
           {canDiscount && (
             <div>
               <label className="block text-xs font-bold dark:text-gray-300 text-gray-700 mb-1">
-                Discount ($)
+                Discount ({baseCurrency})
               </label>
               <input
                 type="number"
                 min="0"
-                step="0.25"
+                step={discountStep}
                 value={discount}
                 onChange={(e) => setDiscount(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border text-sm dark:bg-gray-900 bg-gray-50 dark:border-gray-700 border-gray-300 dark:text-white"
@@ -260,32 +264,18 @@ export const EndGroupModal = ({ group, onClose }) => {
             </div>
           )}
 
-          {dualCurrencyEnabled && (
-            <div>
-              <label className="block text-xs font-bold dark:text-gray-300 text-gray-700 mb-1">
-                Payment Currency <span className="text-red-500">*</span>
-              </label>
-              <select
-                value={paymentCurrency}
-                onChange={(e) => setPaymentCurrency(e.target.value)}
-                className={`w-full px-3 py-2.5 rounded-xl border text-sm font-bold dark:bg-gray-900 bg-gray-50 dark:border-gray-700 border-gray-300 dark:text-white ${
-                  !currencyChosen ? 'border-red-400' : ''
-                }`}
-              >
-                <option value="">— select —</option>
-                <option value="USD">USD (${finalTotal.toFixed(2)})</option>
-                <option value={localCurrencyCode}>
-                  {localCurrencyCode} ({localTotal.toLocaleString()})
-                </option>
-              </select>
-            </div>
-          )}
-
           <div className="flex items-center justify-between pt-2 border-t dark:border-gray-700 border-gray-200">
             <span className="text-sm font-bold text-gray-500">{t('group_total')}</span>
-            <span className="text-2xl font-black text-emerald-500 font-mono">
-              ${finalTotal.toFixed(2)} USD
-            </span>
+            <div className="text-end">
+              <div className="text-2xl font-black text-emerald-500 font-mono">
+                {formatBaseMoney(finalTotal)}
+              </div>
+              {comparisonTotal !== null && (
+                <div className="text-xs font-bold text-indigo-400">
+                  ≈ {formatCurrencyAmount(comparisonTotal, comparisonCurrency)}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -299,7 +289,7 @@ export const EndGroupModal = ({ group, onClose }) => {
           </button>
           <button
             type="button"
-            disabled={submitting || !currencyChosen}
+            disabled={submitting}
             onClick={handleConfirm}
             className="flex-1 py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-sm disabled:opacity-40"
           >

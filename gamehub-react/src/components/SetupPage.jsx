@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { defaultCurrencySettings } from '../utils/currency';
+import {
+  defaultCurrencySettings,
+  getBaseCurrency,
+  getCurrencyStep,
+  SYP_CURRENCY,
+  USD_CURRENCY,
+} from '../utils/currency';
 import PricingTiersEditor from './PricingTiersEditor';
 import DeviceColorPicker from './DeviceColorPicker';
 
@@ -9,54 +15,60 @@ const STEP_SYSTEM = 1;
 const STEP_CAFE = 2;
 const STEP_DONE = 3;
 
-const getDefaultDevices = (language) => [
-  {
-    id: 'PC',
-    name: language === 'ar' ? '🖥️ كمبيوتر ألعاب' : '🖥️ Gaming PC',
-    prefix: 'PC-',
-    count: 4,
-    pricing_strategy: 'HOURLY',
-    base_price: 3.0,
-    color: 'blue',
-    category: 'PC',
-    pricing_tiers: [],
-  },
-  {
-    id: 'PS',
-    name: language === 'ar' ? '🎮 بلايستيشن' : '🎮 PlayStation',
-    prefix: 'PS-',
-    count: 2,
-    pricing_strategy: 'HOURLY',
-    base_price: 5.0,
-    color: 'rose',
-    category: 'CONSOLE',
-    pricing_tiers: [],
-  },
-];
+const getDefaultDevices = (language, baseCurrency = USD_CURRENCY) => {
+  const isSyp = baseCurrency === SYP_CURRENCY;
+  return [
+    {
+      id: 'PC',
+      name: language === 'ar' ? '🖥️ كمبيوتر ألعاب' : '🖥️ Gaming PC',
+      prefix: 'PC-',
+      count: 4,
+      pricing_strategy: 'HOURLY',
+      base_price: isSyp ? 15000 : 3.0,
+      color: 'blue',
+      category: 'PC',
+      pricing_tiers: [],
+    },
+    {
+      id: 'PS',
+      name: language === 'ar' ? '🎮 بلايستيشن' : '🎮 PlayStation',
+      prefix: 'PS-',
+      count: 2,
+      pricing_strategy: 'HOURLY',
+      base_price: isSyp ? 25000 : 5.0,
+      color: 'rose',
+      category: 'CONSOLE',
+      pricing_tiers: [],
+    },
+  ];
+};
 
-const getDefaultCafe = (language) => [
-  {
-    name: language === 'ar' ? '☕ قهوة' : '☕ Coffee',
-    price: 1.5,
-    cost_price: 0.5,
-    stock: 100,
-    minStock: 10,
-  },
-  {
-    name: language === 'ar' ? '🥤 مشروب غازي' : '🥤 Soda',
-    price: 1.0,
-    cost_price: 0.3,
-    stock: 100,
-    minStock: 10,
-  },
-  {
-    name: language === 'ar' ? '🍕 قطعة بيتزا' : '🍕 Pizza Slice',
-    price: 2.5,
-    cost_price: 1.0,
-    stock: 50,
-    minStock: 5,
-  },
-];
+const getDefaultCafe = (language, baseCurrency = USD_CURRENCY) => {
+  const isSyp = baseCurrency === SYP_CURRENCY;
+  return [
+    {
+      name: language === 'ar' ? '☕ قهوة' : '☕ Coffee',
+      price: isSyp ? 10000 : 1.5,
+      cost_price: isSyp ? 4000 : 0.5,
+      stock: 100,
+      minStock: 10,
+    },
+    {
+      name: language === 'ar' ? '🥤 مشروب غازي' : '🥤 Soda',
+      price: isSyp ? 8000 : 1.0,
+      cost_price: isSyp ? 4000 : 0.3,
+      stock: 100,
+      minStock: 10,
+    },
+    {
+      name: language === 'ar' ? '🍕 قطعة بيتزا' : '🍕 Pizza Slice',
+      price: isSyp ? 20000 : 2.5,
+      cost_price: isSyp ? 10000 : 1.0,
+      stock: 50,
+      minStock: 5,
+    },
+  ];
+};
 
 const expenseOptions = [
   ['electricity', 'expense_electricity'],
@@ -119,12 +131,17 @@ const DeviceStep = ({
   setDevices,
   shopName,
   setShopName,
+  baseCurrency,
+  canChangeBaseCurrency,
+  onSelectBaseCurrency,
   onNext,
   showAlert,
   language,
   t,
 }) => {
   const isRtl = language === 'ar';
+  const isSyp = baseCurrency === SYP_CURRENCY;
+  const priceStep = getCurrencyStep(baseCurrency);
 
   const addDevice = (preset = null) => {
     const baseId = preset?.id || 'NEW';
@@ -150,7 +167,7 @@ const DeviceStep = ({
         prefix: newPrefix,
         count: preset?.count || 1,
         pricing_strategy: 'HOURLY',
-        base_price: preset?.base_price ?? 5.0,
+        base_price: preset?.base_price ?? (isSyp ? 25000 : 5.0),
         color: preset?.color || '',
         category: preset?.category || 'OTHER',
         pricing_tiers: [],
@@ -222,7 +239,7 @@ const DeviceStep = ({
         </p>
       </div>
 
-      <div className="mb-6 bg-indigo-50 dark:bg-indigo-900/20 p-4 rounded-xl border border-indigo-100 dark:border-indigo-500/30">
+      <div className="mb-4 bg-indigo-50 dark:bg-indigo-900/20 p-4 rounded-xl border border-indigo-100 dark:border-indigo-500/30">
         <label className="block text-sm font-bold text-indigo-900 dark:text-indigo-300 mb-2">
           {t('shop_hall_name')}
         </label>
@@ -232,6 +249,68 @@ const DeviceStep = ({
           placeholder={t('setup_shop_placeholder')}
           className="w-full px-4 py-3 rounded-lg border text-base font-bold dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500"
         />
+      </div>
+
+      {/* Base Currency Selection (USD vs SYP) */}
+      <div className="mb-6 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 rounded-xl border border-emerald-200 dark:border-emerald-500/30">
+        <div className="flex items-center justify-between gap-2 mb-1">
+          <label className="block text-sm font-extrabold text-emerald-900 dark:text-emerald-300">
+            <i className="fas fa-coins me-1.5" />
+            {t('choose_base_currency')}
+          </label>
+          <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+            {baseCurrency}
+          </span>
+        </div>
+        <p className="text-xs text-emerald-800/80 dark:text-emerald-200/70 mb-3">
+          {t('choose_base_currency_hint')}
+        </p>
+        <div className="grid grid-cols-2 gap-2.5">
+          {[
+            {
+              code: USD_CURRENCY,
+              icon: 'fa-dollar-sign',
+              title: t('base_currency_usd_title'),
+              desc: t('base_currency_usd_desc'),
+            },
+            {
+              code: SYP_CURRENCY,
+              icon: 'fa-money-bill-wave',
+              title: t('base_currency_syp_title'),
+              desc: t('base_currency_syp_desc'),
+            },
+          ].map((opt) => {
+            const active = baseCurrency === opt.code;
+            return (
+              <button
+                key={opt.code}
+                type="button"
+                disabled={!canChangeBaseCurrency && !active}
+                onClick={() => onSelectBaseCurrency(opt.code)}
+                className={`p-3 rounded-xl border-2 text-start transition flex flex-col gap-1 ${
+                  active
+                    ? 'border-emerald-500 bg-emerald-500/15 dark:bg-emerald-500/20 shadow-sm'
+                    : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800/80 hover:border-emerald-400'
+                } disabled:opacity-50 disabled:cursor-not-allowed`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-black text-sm dark:text-white text-gray-800 flex items-center gap-1.5">
+                    <i className={`fas ${opt.icon} text-emerald-500`} />
+                    {opt.title}
+                  </span>
+                  {active && <i className="fas fa-check-circle text-emerald-500 text-sm" />}
+                </div>
+                <span className="text-[11px] text-gray-500 dark:text-gray-400">{opt.desc}</span>
+              </button>
+            );
+          })}
+        </div>
+        {!canChangeBaseCurrency && (
+          <p className="mt-2 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+            <i className="fas fa-lock me-1" />
+            {t('base_currency_locked_hint')}
+          </p>
+        )}
       </div>
 
       <div className="space-y-3 max-h-[380px] overflow-y-auto custom-scrollbar pe-1">
@@ -338,11 +417,11 @@ const DeviceStep = ({
               <div className="flex items-end gap-2">
                 <div className="flex-1">
                   <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">
-                    {t('base_price')} ($)
+                    {t('base_price')} ({baseCurrency})
                   </label>
                   <input
                     type="number"
-                    step="0.5"
+                    step={priceStep}
                     min="0"
                     value={d.base_price}
                     onChange={(e) => update(i, 'base_price', parseFloat(e.target.value) || 0)}
@@ -367,6 +446,7 @@ const DeviceStep = ({
               <PricingTiersEditor
                 tiers={d.pricing_tiers || []}
                 basePrice={d.base_price}
+                baseCurrency={baseCurrency}
                 category={d.category || 'OTHER'}
                 onChange={(nextTiers) => update(i, 'pricing_tiers', nextTiers)}
                 language={language}
@@ -386,7 +466,7 @@ const DeviceStep = ({
               name: language === 'ar' ? '🖥️ كمبيوتر ألعاب' : '🖥️ Gaming PC',
               prefix: 'PC-',
               count: 5,
-              base_price: 3.0,
+              base_price: isSyp ? 15000 : 3.0,
               color: 'blue',
               category: 'PC',
             })
@@ -403,7 +483,7 @@ const DeviceStep = ({
               name: language === 'ar' ? '🎮 بلايستيشن 5' : '🎮 PlayStation 5',
               prefix: 'PS-',
               count: 4,
-              base_price: 5.0,
+              base_price: isSyp ? 25000 : 5.0,
               color: 'rose',
               category: 'CONSOLE',
             })
@@ -420,7 +500,7 @@ const DeviceStep = ({
               name: language === 'ar' ? '🎱 بلياردو' : '🎱 Billiards',
               prefix: 'BL-',
               count: 2,
-              base_price: 6.0,
+              base_price: isSyp ? 30000 : 6.0,
               color: 'emerald',
               category: 'TABLE',
             })
@@ -465,19 +545,26 @@ const SystemStep = ({
   t,
 }) => {
   const isRtl = language === 'ar';
+  const baseCurrency = getBaseCurrency(currency);
+  const comparisonCurrency = baseCurrency === SYP_CURRENCY ? USD_CURRENCY : SYP_CURRENCY;
 
   const updateCurrency = (field, value) => {
     setCurrency((prev) => ({ ...prev, [field]: value }));
   };
 
-  const toggleLocalCurrency = (enabled) => {
+  const toggleComparisonRate = (enabled) => {
     setCurrency((prev) => ({
       ...prev,
       local_currency_enabled: enabled,
-      local_currency_code: enabled ? prev.local_currency_code || 'SYP' : prev.local_currency_code,
-      local_currency_name: enabled
-        ? prev.local_currency_name || (language === 'ar' ? 'الليرة السورية' : 'Syrian Pound')
-        : prev.local_currency_name,
+      local_currency_code: comparisonCurrency,
+      local_currency_name:
+        comparisonCurrency === SYP_CURRENCY
+          ? language === 'ar'
+            ? 'الليرة السورية'
+            : 'Syrian Pound'
+          : language === 'ar'
+            ? 'الدولار الأمريكي'
+            : 'US Dollar',
     }));
   };
 
@@ -486,15 +573,9 @@ const SystemStep = ({
   };
 
   const validate = async () => {
-    if (currency.local_currency_enabled) {
-      if (!currency.local_currency_code || !currency.local_currency_name) {
-        await showAlert(t('local_currency_required'));
-        return;
-      }
-      if (!(Number(currency.local_units_per_usd) > 0)) {
-        await showAlert(t('exchange_rate_required'));
-        return;
-      }
+    if (currency.local_currency_enabled && !(Number(currency.local_units_per_usd) > 0)) {
+      await showAlert(t('exchange_rate_required'));
+      return;
     }
     onNext();
   };
@@ -514,69 +595,43 @@ const SystemStep = ({
       </div>
 
       <div className="space-y-4">
-        <div className="rounded-xl border dark:border-gray-600 border-gray-200 dark:bg-gray-700/40 bg-gray-50 p-4">
-          <label className="flex items-center gap-3 text-sm font-bold dark:text-gray-200 text-gray-700">
+        <div className="rounded-xl border dark:border-gray-600 border-gray-200 dark:bg-gray-700/40 bg-gray-50 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2 pb-2 border-b dark:border-gray-600/60 border-gray-200">
+            <span className="text-xs font-bold dark:text-gray-300 text-gray-600">
+              {t('base_currency_label')}
+            </span>
+            <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+              {baseCurrency === SYP_CURRENCY ? t('base_currency_syp_title') : t('base_currency_usd_title')}
+            </span>
+          </div>
+
+          <label className="flex items-center gap-3 text-sm font-bold dark:text-gray-200 text-gray-700 cursor-pointer">
             <input
               type="checkbox"
               checked={Boolean(currency.local_currency_enabled)}
-              onChange={(e) => toggleLocalCurrency(e.target.checked)}
+              onChange={(e) => toggleComparisonRate(e.target.checked)}
               className="h-4 w-4"
             />
-            {t('enable_local_currency')}
+            <span>{t('enable_comparison_rate')} ({comparisonCurrency})</span>
           </label>
+          <p className="text-xs dark:text-gray-400 text-gray-500">
+            {t('exchange_rate_instruction')}
+          </p>
 
           {currency.local_currency_enabled && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
-              <div>
-                <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">
-                  {t('currency')}
-                </label>
-                <select
-                  value={currency.local_currency_code || 'SYP'}
-                  onChange={(e) => {
-                    const code = e.target.value;
-                    updateCurrency('local_currency_code', code);
-                    updateCurrency(
-                      'local_currency_name',
-                      code === 'SYP'
-                        ? language === 'ar'
-                          ? 'الليرة السورية'
-                          : 'Syrian Pound'
-                        : language === 'ar'
-                          ? 'الليرة اللبنانية'
-                          : 'Lebanese Pound',
-                    );
-                  }}
-                  className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white"
-                >
-                  <option value="SYP">{t('syp_option')}</option>
-                  <option value="LBP">{t('lbp_option')}</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">
-                  {t('currency_name')}
-                </label>
-                <input
-                  value={currency.local_currency_name || ''}
-                  onChange={(e) => updateCurrency('local_currency_name', e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">
-                  {t('local_units_per_usd')}
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  value={currency.local_units_per_usd || ''}
-                  onChange={(e) => updateCurrency('local_units_per_usd', e.target.value)}
-                  placeholder="13800"
-                  className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white"
-                />
-              </div>
+            <div className="pt-1">
+              <label className="block text-[11px] font-semibold dark:text-gray-400 text-gray-500 mb-1">
+                {t('syp_per_one_usd')} (1 USD = ? SYP)
+              </label>
+              <input
+                type="number"
+                step="1"
+                min="1"
+                value={currency.local_units_per_usd || ''}
+                onChange={(e) => updateCurrency('local_units_per_usd', e.target.value)}
+                placeholder="13800"
+                className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white"
+              />
             </div>
           )}
         </div>
@@ -625,13 +680,22 @@ const SystemStep = ({
 
 // ─── Step 2: Cafe / Services ─────────────────────────────────────────────────
 
-const CafeStep = ({ cafeItems, setCafeItems, onNext, onBack, showAlert, language, t }) => {
+const CafeStep = ({ cafeItems, setCafeItems, baseCurrency, onNext, onBack, showAlert, language, t }) => {
   const isRtl = language === 'ar';
+  const isSyp = baseCurrency === SYP_CURRENCY;
+  const priceStep = getCurrencyStep(baseCurrency);
 
   const add = (trackStock = true) =>
     setCafeItems((prev) => [
       ...prev,
-      { name: '', price: 1.0, cost_price: 0.5, stock: trackStock ? 50 : 0, minStock: trackStock ? 5 : 0, trackStock },
+      {
+        name: '',
+        price: isSyp ? 10000 : 1.0,
+        cost_price: isSyp ? 5000 : 0.5,
+        stock: trackStock ? 50 : 0,
+        minStock: trackStock ? 5 : 0,
+        trackStock,
+      },
     ]);
   const update = (i, field, val) =>
     setCafeItems((prev) => prev.map((c, idx) => (idx === i ? { ...c, [field]: val } : c)));
@@ -683,24 +747,24 @@ const CafeStep = ({ cafeItems, setCafeItems, onNext, onBack, showAlert, language
             />
             <input
               type="number"
-              step="0.25"
+              step={priceStep}
               min="0"
               value={c.price}
-              placeholder={t('sale_price_short')}
+              placeholder={`${t('sale_price_short')} (${baseCurrency})`}
               onChange={(e) => update(i, 'price', parseFloat(e.target.value) || 0)}
               className="col-span-6 sm:col-span-2 px-2 py-2 rounded-lg border text-[11px] font-bold text-amber-600 dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-amber-500/50"
-              title={t('sale_price')}
+              title={`${t('sale_price')} (${baseCurrency})`}
             />
             <input
               type="number"
-              step="0.25"
+              step={priceStep}
               min="0"
               disabled={c.trackStock === false}
               value={c.trackStock === false ? '' : c.cost_price}
-              placeholder={c.trackStock === false ? '—' : t('cost_price_short')}
+              placeholder={c.trackStock === false ? '—' : `${t('cost_price_short')} (${baseCurrency})`}
               onChange={(e) => update(i, 'cost_price', parseFloat(e.target.value) || 0)}
               className="col-span-6 sm:col-span-2 px-2 py-2 rounded-lg border text-[11px] text-gray-500 dark:bg-gray-800 bg-white dark:border-gray-600 border-gray-300 dark:text-white outline-none focus:ring-2 focus:ring-amber-500/50 disabled:opacity-40"
-              title={t('cost_price')}
+              title={`${t('cost_price')} (${baseCurrency})`}
             />
             <input
               type="number"
@@ -823,12 +887,48 @@ const SetupPage = () => {
     showAlert,
     t,
   } = useApp();
+  const initialBase = getBaseCurrency(currencySettings);
   const [step, setStep] = useState(STEP_DEVICE);
-  const [devices, setDevices] = useState(() => getDefaultDevices(language));
-  const [cafeItems, setCafeItems] = useState(() => getDefaultCafe(language));
-  const [shopName, setShopName] = useState(savedSystemName || '');
   const [currency, setCurrency] = useState({ ...defaultCurrencySettings, ...(currencySettings || {}) });
+  const selectedBaseCurrency = getBaseCurrency(currency);
+  const canChangeBaseCurrency = currencySettings?.can_change_base_currency !== false;
+  const [devices, setDevices] = useState(() => getDefaultDevices(language, initialBase));
+  const [cafeItems, setCafeItems] = useState(() => getDefaultCafe(language, initialBase));
+  const [shopName, setShopName] = useState(savedSystemName || '');
   const [expenseSettings, setExpenseSettings] = useState({ ...(monthlyExpenseSettings || {}) });
+
+  const handleSelectBaseCurrency = (nextCode) => {
+    if (nextCode === selectedBaseCurrency || !canChangeBaseCurrency) return;
+    const prevDefaults = getDefaultDevices(language, selectedBaseCurrency);
+    const nextDefaults = getDefaultDevices(language, nextCode);
+    const prevCafeDefaults = getDefaultCafe(language, selectedBaseCurrency);
+    const nextCafeDefaults = getDefaultCafe(language, nextCode);
+
+    // If prices are still matching the previous default presets, smoothly scale them to the new currency defaults
+    if (JSON.stringify(devices.map((d) => d.base_price)) === JSON.stringify(prevDefaults.map((d) => d.base_price))) {
+      setDevices(nextDefaults);
+    }
+    if (JSON.stringify(cafeItems.map((c) => c.price)) === JSON.stringify(prevCafeDefaults.map((c) => c.price))) {
+      setCafeItems(nextCafeDefaults);
+    }
+
+    const nextComp = nextCode === SYP_CURRENCY ? USD_CURRENCY : SYP_CURRENCY;
+    setCurrency((prev) => ({
+      ...prev,
+      base_currency_code: nextCode,
+      comparison_currency_code: nextComp,
+      local_currency_code: prev.local_currency_enabled ? nextComp : '',
+      local_currency_name: prev.local_currency_enabled
+        ? nextComp === SYP_CURRENCY
+          ? language === 'ar'
+            ? 'الليرة السورية'
+            : 'Syrian Pound'
+          : language === 'ar'
+            ? 'الدولار الأمريكي'
+            : 'US Dollar'
+        : '',
+    }));
+  };
 
   const canSetup = permissions?.manage_settings;
 
@@ -903,6 +1003,9 @@ const SetupPage = () => {
                 setDevices={setDevices}
                 shopName={shopName}
                 setShopName={setShopName}
+                baseCurrency={selectedBaseCurrency}
+                canChangeBaseCurrency={canChangeBaseCurrency}
+                onSelectBaseCurrency={handleSelectBaseCurrency}
                 onNext={() => setStep(STEP_SYSTEM)}
                 showAlert={showAlert}
                 language={language}
@@ -926,6 +1029,7 @@ const SetupPage = () => {
               <CafeStep
                 cafeItems={cafeItems}
                 setCafeItems={setCafeItems}
+                baseCurrency={selectedBaseCurrency}
                 onNext={handleFinish}
                 onBack={() => setStep(STEP_SYSTEM)}
                 showAlert={showAlert}

@@ -6,7 +6,12 @@ from rest_framework import serializers, status, viewsets
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
-from api.currency import BASE_CURRENCY, convert_money, frozen_rate_for_currency, round_money
+from api.currency import (
+    convert_money,
+    frozen_rate_for_currency,
+    get_base_currency,
+    round_money,
+)
 from api.models import AuditLog, InventoryItem, Sale, SaleItem
 from api.pagination import StandardResultsSetPagination
 from api.serializers import SaleSerializer
@@ -62,7 +67,8 @@ class SaleViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
 
         from api.models.core_model import CurrencySettings
         settings = CurrencySettings.get_solo()
-        # Phase 2: always freeze a rate — never NULL; 1 for USD, configured rate for local
+        base_currency = get_base_currency(settings)
+        # Phase 2: always freeze a rate — never NULL; 1 for base currency, configured rate for comparison
         exchange_rate = frozen_rate_for_currency(payment_currency, settings)
 
         total_price = Decimal("0.00")
@@ -121,11 +127,11 @@ class SaleViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                         raise serializers.ValidationError(
                             {"items": f"Cost for {custom_name} cannot be negative."}
                         )
-                item_currency = (item.get("priceCurrency") or BASE_CURRENCY).strip().upper()
-                if item_currency != BASE_CURRENCY:
+                item_currency = (item.get("priceCurrency") or base_currency).strip().upper()
+                if item_currency != base_currency:
                     try:
-                        unit_price = convert_money(unit_price, item_currency, BASE_CURRENCY, settings=settings)
-                        unit_cost = convert_money(unit_cost, item_currency, BASE_CURRENCY, settings=settings)
+                        unit_price = convert_money(unit_price, item_currency, base_currency, settings=settings)
+                        unit_cost = convert_money(unit_cost, item_currency, base_currency, settings=settings)
                     except DjangoValidationError as exc:
                         raise serializers.ValidationError({"items": exc.message})
 

@@ -4,7 +4,7 @@ from django.db import transaction
 from rest_framework import serializers
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from api.currency import BASE_CURRENCY, convert_money, get_currency_settings
+from api.currency import convert_money, get_base_currency, get_currency_settings
 from api.models import (
     FeatureFlag,
     ResourceType,
@@ -213,6 +213,7 @@ class BulkSetupView(APIView):
 
             incoming_item_names = [item["name"] for item in inventory_items]
             currency_settings = get_currency_settings()
+            base_currency = get_base_currency(currency_settings)
             for item in inventory_items:
                 cat_code = item.get("category_code") or "CAFE"
                 category = category_map.get(cat_code)
@@ -228,19 +229,19 @@ class BulkSetupView(APIView):
                     category=category, name=item["name"]
                 ).first()
                 old_p = Decimal(str(existing_item.sale_price)) if existing_item else None
-                sale_currency = item.get("sale_price_currency", BASE_CURRENCY)
-                cost_currency = item.get("cost_price_currency", BASE_CURRENCY)
+                sale_currency = (item.get("sale_price_currency") or base_currency).strip().upper()
+                cost_currency = (item.get("cost_price_currency") or base_currency).strip().upper()
                 try:
-                    sale_price_usd = convert_money(
+                    sale_price_base = convert_money(
                         item.get("sale_price", 0),
                         sale_currency,
-                        BASE_CURRENCY,
+                        base_currency,
                         settings=currency_settings,
                     )
-                    cost_price_usd = convert_money(
+                    cost_price_base = convert_money(
                         item.get("cost_price", 0),
                         cost_currency,
-                        BASE_CURRENCY,
+                        base_currency,
                         settings=currency_settings,
                     )
                 except DjangoValidationError as exc:
@@ -251,11 +252,11 @@ class BulkSetupView(APIView):
                     name=item["name"],
                     defaults={
                         "sku": item.get("sku", ""),
-                        "sale_price": sale_price_usd,
-                        "cost_price": cost_price_usd,
-                        "original_price_currency": sale_currency.strip().upper(),
+                        "sale_price": sale_price_base,
+                        "cost_price": cost_price_base,
+                        "original_price_currency": sale_currency,
                         "original_price_amount": item.get("sale_price", 0),
-                        "original_cost_currency": cost_currency.strip().upper(),
+                        "original_cost_currency": cost_currency,
                         "original_cost_amount": item.get("cost_price", 0),
                         "quantity_in_stock": item.get("quantity_in_stock", 0),
                         "minimum_stock_level": item.get("minimum_stock_level", 0),

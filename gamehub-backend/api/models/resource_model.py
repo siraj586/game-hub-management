@@ -138,7 +138,7 @@ class ResourceType(models.Model):
     pricing_strategy = models.CharField(
         max_length=20, choices=PRICING_STRATEGIES, default=PRICING_HOURLY
     )
-    base_price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    base_price = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     metadata = models.JSONField(default=dict, blank=True)
     is_active = models.BooleanField(default=True)
 

@@ -2,8 +2,10 @@
 @tailwind components;
 @tailwind utilities;
 
-* { font-family: 'Inter', sans-serif; }
-body { transition: background-color 0.2s ease; }
+body {
+  font-family: 'Inter', 'Segoe UI', Tahoma, system-ui, -apple-system, sans-serif;
+  transition: background-color 0.2s ease;
+}
 
 .glass-card {
   background: rgba(255,255,255,0.08);

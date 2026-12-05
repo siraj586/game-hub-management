@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useApp } from '../context/AppContext';
-import { BASE_CURRENCY, formatCurrencyAmount } from '../utils/currency';
+import { formatCurrencyAmount, getFineCurrencyStep } from '../utils/currency';
 
 const inputClass =
   'w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 dark:text-white text-sm';
@@ -30,7 +30,7 @@ const CashRow = ({ currency, expected, value, onChange, t }) => {
         <input
           type="number"
           min="0"
-          step="0.01"
+          step={getFineCurrencyStep(currency)}
           value={value}
           onChange={(event) => onChange(event.target.value)}
           className={inputClass}
@@ -49,10 +49,10 @@ const CashRow = ({ currency, expected, value, onChange, t }) => {
 };
 
 const HarvestDayModal = ({ date, localCurrency, onClose, onDone, onAlreadyClosed }) => {
-  const { t } = useApp();
+  const { baseCurrency, t } = useApp();
   const [preview, setPreview] = useState(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [countedUsd, setCountedUsd] = useState('');
+  const [countedBase, setCountedBase] = useState('');
   const [countedLocal, setCountedLocal] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(false);
@@ -64,7 +64,7 @@ const HarvestDayModal = ({ date, localCurrency, onClose, onDone, onAlreadyClosed
       .then(({ data }) => {
         if (cancelled) return;
         setPreview(data);
-        setCountedUsd(data.counted_usd ?? '');
+        setCountedBase(data.counted_base ?? data.counted_usd ?? '');
         setCountedLocal(data.counted_local ?? '');
       })
       .catch(() => {
@@ -81,7 +81,8 @@ const HarvestDayModal = ({ date, localCurrency, onClose, onDone, onAlreadyClosed
     try {
       const { data } = await axios.post('/daily-reports/close_day/', {
         date,
-        counted_usd: countedUsd === '' ? null : countedUsd,
+        counted_base: countedBase === '' ? null : countedBase,
+        counted_usd: countedBase === '' ? null : countedBase,
         counted_local: countedLocal === '' ? null : countedLocal,
       });
       await onDone(data);
@@ -95,8 +96,9 @@ const HarvestDayModal = ({ date, localCurrency, onClose, onDone, onAlreadyClosed
     }
   };
 
+  const resolvedBaseCurrency = preview?.base_currency || baseCurrency;
   const running = preview?.running_sessions || [];
-  const showLocal = Boolean(localCurrency) || Number(preview?.actual_local_received) > 0;
+  const showLocal = Number(preview?.actual_local_received) > 0;
   const nothingNew = preview?.already_closed && !preview?.has_changes;
 
   return (
@@ -124,13 +126,13 @@ const HarvestDayModal = ({ date, localCurrency, onClose, onDone, onAlreadyClosed
                 <div className="rounded-xl p-3 bg-gray-50 dark:bg-gray-800">
                   <div className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">{t('total_revenue')}</div>
                   <div className="font-black dark:text-white text-gray-800">
-                    {formatCurrencyAmount(preview.total_revenue, BASE_CURRENCY)}
+                    {formatCurrencyAmount(preview.total_revenue, resolvedBaseCurrency)}
                   </div>
                 </div>
                 <div className="rounded-xl p-3 bg-gray-50 dark:bg-gray-800">
                   <div className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">{t('net_profit')}</div>
                   <div className="font-black text-emerald-500">
-                    {formatCurrencyAmount(preview.net_profit, BASE_CURRENCY)}
+                    {formatCurrencyAmount(preview.net_profit, resolvedBaseCurrency)}
                   </div>
                 </div>
               </div>
@@ -168,10 +170,10 @@ const HarvestDayModal = ({ date, localCurrency, onClose, onDone, onAlreadyClosed
                   <p className="text-xs text-gray-500 dark:text-gray-400">{t('cash_count_hint')}</p>
                 </div>
                 <CashRow
-                  currency={BASE_CURRENCY}
-                  expected={preview.actual_usd_received}
-                  value={countedUsd}
-                  onChange={setCountedUsd}
+                  currency={resolvedBaseCurrency}
+                  expected={preview.expected_base ?? preview.actual_usd_received}
+                  value={countedBase}
+                  onChange={setCountedBase}
                   t={t}
                 />
                 {showLocal && (

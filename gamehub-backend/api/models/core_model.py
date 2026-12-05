@@ -13,8 +13,19 @@ class FeatureFlag(models.Model):
         return self.key
 
 class CurrencySettings(models.Model):
-    BASE_CURRENCY_CODE = "USD"
+    BASE_CURRENCY_USD = "USD"
+    BASE_CURRENCY_SYP = "SYP"
+    BASE_CURRENCY_CODE = BASE_CURRENCY_USD
+    BASE_CURRENCY_CHOICES = (
+        (BASE_CURRENCY_USD, "USD"),
+        (BASE_CURRENCY_SYP, "SYP"),
+    )
 
+    base_currency_code = models.CharField(
+        max_length=3,
+        choices=BASE_CURRENCY_CHOICES,
+        default=BASE_CURRENCY_USD,
+    )
     local_currency_enabled = models.BooleanField(default=False)
     local_currency_code = models.CharField(max_length=3, blank=True, default="")
     local_currency_name = models.CharField(max_length=50, blank=True, default="")
@@ -28,13 +39,15 @@ class CurrencySettings(models.Model):
         verbose_name_plural = "Currency settings"
 
     @property
-    def base_currency_code(self):
-        return self.BASE_CURRENCY_CODE
+    def comparison_currency_code(self):
+        if self.base_currency_code == self.BASE_CURRENCY_SYP:
+            return self.BASE_CURRENCY_USD
+        return (self.local_currency_code or self.BASE_CURRENCY_SYP).strip().upper()
 
     def __str__(self):
         if not self.local_currency_enabled:
-            return "USD only"
-        return f"1 USD = {self.local_units_per_usd} {self.local_currency_code}"
+            return f"{self.base_currency_code} only"
+        return f"Base: {self.base_currency_code} | 1 USD = {self.local_units_per_usd} {self.local_currency_code or self.BASE_CURRENCY_SYP}"
 
     @classmethod
     def get_solo(cls):
@@ -44,23 +57,23 @@ class CurrencySettings(models.Model):
 class DailyReport(models.Model):
     date = models.DateField(unique=True)
     
-    revenue_sessions = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    revenue_standalone = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    total_revenue = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    revenue_sessions = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    revenue_standalone = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    total_revenue = models.DecimalField(max_digits=18, decimal_places=2, default=0)
     
-    orders_cost = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    standalone_cost = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    total_cost = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    orders_cost = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    standalone_cost = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    total_cost = models.DecimalField(max_digits=18, decimal_places=2, default=0)
     
-    # Multi-Currency Tills
-    actual_usd_received = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    # Cash Tills (base currency + optional secondary currency)
+    actual_usd_received = models.DecimalField(max_digits=18, decimal_places=2, default=0)
     actual_local_received = models.DecimalField(max_digits=18, decimal_places=2, default=0)
     
-    net_profit = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    net_profit = models.DecimalField(max_digits=18, decimal_places=2, default=0)
     active_sessions_at_close = models.IntegerField(default=0)
 
     # Cash physically counted at closing; null when it was not counted.
-    counted_usd = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    counted_usd = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
     counted_local = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
     
     created_at = models.DateTimeField(auto_now_add=True)
@@ -118,12 +131,12 @@ class MonthlyExpenseSettings(models.Model):
 
 class MonthlyExpense(models.Model):
     month = models.DateField(unique=True)
-    electricity = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    internet = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    rent = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    salaries = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    maintenance = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    other = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    electricity = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    internet = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    rent = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    salaries = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    maintenance = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    other = models.DecimalField(max_digits=18, decimal_places=2, default=0)
     notes = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

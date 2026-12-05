@@ -7,7 +7,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
 from api.business_day import business_date_of, business_today, day_bounds, get_start_hour
-from api.currency import round_money
+from api.currency import get_base_currency, round_money
 from api.date_filters import get_date_range_from_request
 from api.models import MonthlyExpense, Session, Sale
 from api.models.core_model import CurrencySettings
@@ -36,28 +36,28 @@ def _is_line_made_to_order(line):
     return False
 
 
-def _invoice_usd_revenue_session(session):
-    """USD revenue for a completed session using its own frozen rate.
+def _invoice_usd_revenue_session(session, base_currency="USD"):
+    """Base-currency revenue for a completed session using its own frozen rate.
 
     Returns None when the rate is missing/unknown (legacy, Phase 4 backfill).
     """
     if not _is_known(session.original_payment_currency, session.exchange_rate):
         return None
-    if session.original_payment_currency == "USD":
+    if session.original_payment_currency == base_currency:
         return session.final_cost or Decimal("0")
     if session.exchange_rate > 0 and session.original_payment_amount:
         return round_money(session.original_payment_amount / session.exchange_rate)
     return session.final_cost or Decimal("0")
 
 
-def _invoice_usd_revenue_sale(sale):
-    """USD revenue for a sale using its own frozen rate.
+def _invoice_usd_revenue_sale(sale, base_currency="USD"):
+    """Base-currency revenue for a sale using its own frozen rate.
 
     Returns None when the rate is missing/unknown.
     """
     if not _is_known(sale.payment_currency, sale.exchange_rate):
         return None
-    if sale.payment_currency == "USD":
+    if sale.payment_currency == base_currency:
         return sale.total_price or Decimal("0")
     if sale.exchange_rate > 0 and sale.paid_amount:
         return round_money(sale.paid_amount / sale.exchange_rate)
@@ -174,8 +174,10 @@ class AnalyticsView(APIView):
             else []
         )
 
-        # Current exchange rate (for ≈ local display on the frontend)
+        # Current currency & comparison exchange rate (strictly for ≈ comparison display)
         currency_settings = CurrencySettings.get_solo()
+        base_currency = get_base_currency(currency_settings)
+        comparison_currency = currency_settings.comparison_currency_code
         today_rate = (
             float(currency_settings.local_units_per_usd or 1)
             if currency_settings.local_currency_enabled
@@ -220,7 +222,7 @@ class AnalyticsView(APIView):
                         tracked_sales_revenue += order.total_price
                         tracked_sales_cost += order.quantity * order.unit_cost
 
-            rev_usd = _invoice_usd_revenue_session(obj)
+            rev_usd = _invoice_usd_revenue_session(obj, base_currency=base_currency)
             if source == "all":
                 if rev_usd is None:
                     unknown_transaction_count += 1
@@ -260,7 +262,7 @@ class AnalyticsView(APIView):
                         tracked_sales_revenue += item.total_price
                         tracked_sales_cost += item.quantity * item.unit_cost
 
-            rev_usd = _invoice_usd_revenue_sale(obj)
+            rev_usd = _invoice_usd_revenue_sale(obj, base_currency=base_currency)
             if rev_usd is None:
                 unknown_transaction_count += 1
             else:
@@ -379,36 +381,36 @@ class AnalyticsView(APIView):
             for session in day_all_sessions:
                 play_rev, ord_rev = _session_split_revenue(session)
                 cur = session.original_payment_currency
-                rev = _invoice_usd_revenue_session(session)
+                rev = _invoice_usd_revenue_session(session, base_currency=base_currency)
                 if source == "all":
-                    if cur == "USD" and _is_known(cur, session.exchange_rate):
+                    if cur == base_currency and _is_known(cur, session.exchange_rate):
                         actual_usd += session.original_payment_amount or session.final_cost or Decimal("0")
-                    elif cur not in (None, "", "USD", "UNKNOWN") and _is_known(cur, session.exchange_rate):
+                    elif cur not in (None, "", base_currency, "UNKNOWN") and _is_known(cur, session.exchange_rate):
                         actual_local += session.original_payment_amount or Decimal("0")
                     if rev is not None:
                         day_revenue_usd += rev
                 elif source == "sessions":
                     if rev is not None:
                         day_revenue_usd += max(Decimal("0"), rev - ord_rev)
-                    if cur == "USD" and _is_known(cur, session.exchange_rate):
+                    if cur == base_currency and _is_known(cur, session.exchange_rate):
                         actual_usd += play_rev
-                    elif cur not in (None, "", "USD", "UNKNOWN") and _is_known(cur, session.exchange_rate):
+                    elif cur not in (None, "", base_currency, "UNKNOWN") and _is_known(cur, session.exchange_rate):
                         actual_local += round_money(play_rev * session.exchange_rate)
                 elif source == "sales" and ord_rev > 0:
                     if rev is not None:
                         day_revenue_usd += min(rev, ord_rev)
-                    if cur == "USD" and _is_known(cur, session.exchange_rate):
+                    if cur == base_currency and _is_known(cur, session.exchange_rate):
                         actual_usd += ord_rev
-                    elif cur not in (None, "", "USD", "UNKNOWN") and _is_known(cur, session.exchange_rate):
+                    elif cur not in (None, "", base_currency, "UNKNOWN") and _is_known(cur, session.exchange_rate):
                         actual_local += round_money(ord_rev * session.exchange_rate)
 
             for sale in day_sales:
                 cur = sale.payment_currency
-                if cur == "USD" and _is_known(cur, sale.exchange_rate):
+                if cur == base_currency and _is_known(cur, sale.exchange_rate):
                     actual_usd += sale.paid_amount or sale.total_price or Decimal("0")
-                elif cur not in (None, "", "USD", "UNKNOWN") and _is_known(cur, sale.exchange_rate):
+                elif cur not in (None, "", base_currency, "UNKNOWN") and _is_known(cur, sale.exchange_rate):
                     actual_local += sale.paid_amount or Decimal("0")
-                rev = _invoice_usd_revenue_sale(sale)
+                rev = _invoice_usd_revenue_sale(sale, base_currency=base_currency)
                 if rev is not None:
                     day_revenue_usd += rev
 
@@ -557,11 +559,19 @@ class AnalyticsView(APIView):
         return Response(
             {
                 "source": source,
+                "baseCurrency": base_currency,
+                "comparisonCurrency": comparison_currency,
+                "comparisonEnabled": bool(
+                    currency_settings.local_currency_enabled
+                    and currency_settings.local_units_per_usd
+                ),
+                "comparisonRate": today_rate,
                 "businessToday": today.isoformat(),
                 "todayRevenue": _day_revenue(today, start_hour, source),
                 "yesterdayRevenue": _day_revenue(today - timedelta(days=1), start_hour, source),
                 "activeSessions": active_count,
-                # revenueUsd: each invoice converted at its own frozen rate (excludes UNKNOWN)
+                # revenueBase / revenueUsd: each invoice converted into base currency at its own frozen rate
+                "revenueBase": float(revenue_usd),
                 "revenueUsd": float(revenue_usd),
                 # completedRevenue: legacy aggregate (includes unknowns) — kept for compat
                 "completedRevenue": total_revenue,

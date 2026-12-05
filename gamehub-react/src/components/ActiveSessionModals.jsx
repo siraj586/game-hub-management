@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import {
-  BASE_CURRENCY,
-  convertMoney,
+  baseToComparison,
   formatCurrencyAmount,
-  getCurrencyOptions,
+  getComparisonCurrency,
+  getFineCurrencyStep,
+  isComparisonCurrencyEnabled,
   roundMoney,
 } from '../utils/currency';
 import { formatDuration, formatSessionTitle } from '../utils/helpers';
@@ -21,21 +22,18 @@ const inputClass =
   'w-full px-3 py-2.5 rounded-xl border text-sm dark:bg-gray-800 bg-white dark:border-gray-700 border-gray-200 dark:text-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition';
 
 export const ExtendSessionModal = ({ session, onClose }) => {
-  const { extendSession, currencySettings, t } = useApp();
+  const { extendSession, currencySettings, baseCurrency, t } = useApp();
   const [mode, setMode] = useState('hours');
   const [durationHours, setDurationHours] = useState('1');
   const [prepaidAmount, setPrepaidAmount] = useState('');
-  const [paymentCurrency, setPaymentCurrency] = useState(BASE_CURRENCY);
   const [saving, setSaving] = useState(false);
-
-  const currencyOptions = useMemo(() => getCurrencyOptions(currencySettings), [currencySettings]);
 
   if (!session) return null;
 
-  const selectedCurrency = currencyOptions.some((opt) => opt.code === paymentCurrency)
-    ? paymentCurrency
-    : BASE_CURRENCY;
   const hourlyRate = Number(session.effectiveRate ?? session.pricePerHour ?? 0);
+  const fineStep = getFineCurrencyStep(baseCurrency);
+  const comparisonEnabled = isComparisonCurrencyEnabled(currencySettings);
+  const comparisonCurrency = getComparisonCurrency(currencySettings);
 
   const parsedHours = Number(durationHours);
   const parsedAmount = Number(prepaidAmount);
@@ -43,21 +41,20 @@ export const ExtendSessionModal = ({ session, onClose }) => {
   const isAmountValid = mode === 'amount' && Number.isFinite(parsedAmount) && parsedAmount > 0;
   const canSubmit = !saving && (isHoursValid || isAmountValid);
 
-  const previewAddedUsd = isHoursValid
+  const previewAddedBase = isHoursValid
     ? roundMoney(parsedHours * hourlyRate)
     : isAmountValid
-      ? convertMoney(parsedAmount, selectedCurrency, BASE_CURRENCY, currencySettings)
+      ? roundMoney(parsedAmount)
       : null;
 
-  const localCurrencyOption = currencyOptions.length > 1 ? currencyOptions[1] : null;
-  const previewAddedLocal =
-    previewAddedUsd !== null && localCurrencyOption
-      ? convertMoney(previewAddedUsd, BASE_CURRENCY, localCurrencyOption.code, currencySettings)
+  const previewAddedComparison =
+    previewAddedBase !== null && comparisonEnabled
+      ? baseToComparison(previewAddedBase, currencySettings)
       : null;
 
   const previewAddedHours =
-    isAmountValid && previewAddedUsd !== null && hourlyRate > 0
-      ? roundMoney(previewAddedUsd / hourlyRate)
+    isAmountValid && previewAddedBase !== null && hourlyRate > 0
+      ? roundMoney(previewAddedBase / hourlyRate)
       : null;
 
   const handleSubmit = async (e) => {
@@ -67,7 +64,7 @@ export const ExtendSessionModal = ({ session, onClose }) => {
     const payload =
       mode === 'hours'
         ? { durationHours: parsedHours }
-        : { prepaidAmount: parsedAmount, paymentCurrency: selectedCurrency };
+        : { prepaidAmount: parsedAmount, paymentCurrency: baseCurrency };
 
     setSaving(true);
     const ok = await extendSession(session.id, payload);
@@ -179,10 +176,10 @@ export const ExtendSessionModal = ({ session, onClose }) => {
                     {t('added_cost_preview')}
                   </span>
                   <div className="text-end font-black text-indigo-600 dark:text-indigo-300">
-                    <div>{formatCurrencyAmount(previewAddedUsd, BASE_CURRENCY)}</div>
-                    {previewAddedLocal !== null && (
+                    <div>{formatCurrencyAmount(previewAddedBase, baseCurrency)}</div>
+                    {previewAddedComparison !== null && (
                       <div className="text-xs font-bold opacity-80">
-                        ≈ {formatCurrencyAmount(previewAddedLocal, localCurrencyOption.code)}
+                        ≈ {formatCurrencyAmount(previewAddedComparison, comparisonCurrency)}
                       </div>
                     )}
                   </div>
@@ -191,37 +188,19 @@ export const ExtendSessionModal = ({ session, onClose }) => {
             </div>
           ) : (
             <div className="space-y-3">
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1.5">
-                    {t('currency')}
-                  </label>
-                  <select
-                    value={selectedCurrency}
-                    onChange={(e) => setPaymentCurrency(e.target.value)}
-                    className={inputClass}
-                  >
-                    {currencyOptions.map((option) => (
-                      <option key={option.code} value={option.code}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="col-span-2">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1.5">
-                    {t('additional_amount')}
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    value={prepaidAmount}
-                    onChange={(e) => setPrepaidAmount(e.target.value)}
-                    className={inputClass}
-                    autoFocus
-                  />
-                </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1.5">
+                  {t('additional_amount')} ({baseCurrency})
+                </label>
+                <input
+                  type="number"
+                  step={fineStep}
+                  min="0.01"
+                  value={prepaidAmount}
+                  onChange={(e) => setPrepaidAmount(e.target.value)}
+                  className={inputClass}
+                  autoFocus
+                />
               </div>
 
               {isAmountValid && previewAddedHours !== null && (
@@ -232,7 +211,7 @@ export const ExtendSessionModal = ({ session, onClose }) => {
                   <div className="text-end font-black text-indigo-600 dark:text-indigo-300">
                     <div>{formatDuration(previewAddedHours * 60)}</div>
                     <div className="text-xs font-bold opacity-80">
-                      {formatCurrencyAmount(previewAddedUsd, BASE_CURRENCY)}
+                      {formatCurrencyAmount(previewAddedBase, baseCurrency)}
                     </div>
                   </div>
                 </div>
@@ -265,7 +244,7 @@ export const ExtendSessionModal = ({ session, onClose }) => {
 };
 
 export const TransferStationModal = ({ session, onClose }) => {
-  const { devices, isStationActive, transferSessionStation, language, t } = useApp();
+  const { devices, baseCurrency, isStationActive, transferSessionStation, language, t } = useApp();
 
   const availableOptions = useMemo(
     () =>
@@ -381,7 +360,7 @@ export const TransferStationModal = ({ session, onClose }) => {
                 >
                   {availableOptions.map((opt) => (
                     <option key={opt.code} value={opt.code}>
-                      {opt.code} — {opt.deviceName} ({formatCurrencyAmount(opt.basePrice, BASE_CURRENCY)}/hr)
+                      {opt.code} — {opt.deviceName} ({formatCurrencyAmount(opt.basePrice, baseCurrency)}/hr)
                     </option>
                   ))}
                 </select>
@@ -402,7 +381,7 @@ export const TransferStationModal = ({ session, onClose }) => {
                           : 'dark:bg-gray-800 bg-gray-50 dark:border-gray-700 border-gray-200 dark:text-gray-200 text-gray-700'
                       }`}
                     >
-                      {t('standard_rate')} (${selectedOption.basePrice.toFixed(2)})
+                      {t('standard_rate')} ({formatCurrencyAmount(selectedOption.basePrice, baseCurrency)})
                     </button>
                     {selectedOption.pricingTiers.map((tier) => (
                       <button
@@ -415,7 +394,7 @@ export const TransferStationModal = ({ session, onClose }) => {
                             : 'dark:bg-gray-800 bg-gray-50 dark:border-gray-700 border-gray-200 dark:text-gray-200 text-gray-700'
                         }`}
                       >
-                        {tier.label} (${Number(tier.price || 0).toFixed(2)})
+                        {tier.label} ({formatCurrencyAmount(tier.price || 0, baseCurrency)})
                       </button>
                     ))}
                   </div>
@@ -427,8 +406,8 @@ export const TransferStationModal = ({ session, onClose }) => {
                   <i className="fas fa-triangle-exclamation shrink-0" />
                   <span>
                     {t('price_change_notice')
-                      .replace('{old}', formatCurrencyAmount(currentRate, BASE_CURRENCY))
-                      .replace('{new}', formatCurrencyAmount(targetPrice, BASE_CURRENCY))}
+                      .replace('{old}', formatCurrencyAmount(currentRate, baseCurrency))
+                      .replace('{new}', formatCurrencyAmount(targetPrice, baseCurrency))}
                   </span>
                 </div>
               )}
@@ -485,7 +464,7 @@ export const TransferStationModal = ({ session, onClose }) => {
 };
 
 export const ChangeTierModal = ({ session, onClose }) => {
-  const { devices, changeSessionTier, t } = useApp();
+  const { devices, baseCurrency, changeSessionTier, t } = useApp();
   const [selectedTierId, setSelectedTierId] = useState(() => session?.pricingTier?.id || '');
   const [saving, setSaving] = useState(false);
 
@@ -548,7 +527,7 @@ export const ChangeTierModal = ({ session, onClose }) => {
               }`}
             >
               <span>{t('standard_rate')}</span>
-              <span className="font-mono">{formatCurrencyAmount(basePrice, BASE_CURRENCY)}</span>
+              <span className="font-mono">{formatCurrencyAmount(basePrice, baseCurrency)}</span>
             </button>
 
             {tiers.map((tier) => (
@@ -563,7 +542,7 @@ export const ChangeTierModal = ({ session, onClose }) => {
                 }`}
               >
                 <span>{tier.label}</span>
-                <span className="font-mono">{formatCurrencyAmount(tier.price, BASE_CURRENCY)}</span>
+                <span className="font-mono">{formatCurrencyAmount(tier.price, baseCurrency)}</span>
               </button>
             ))}
           </div>

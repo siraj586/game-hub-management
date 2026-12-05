@@ -14,6 +14,7 @@ const ActiveSessionCard = ({ session, onOpenBuffet, onOpenExtend, onOpenTransfer
   const {
     darkMode,
     devices,
+    formatBaseMoney,
     togglePauseSession,
     endSession,
     convertSessionToOpen,
@@ -188,7 +189,7 @@ const ActiveSessionCard = ({ session, onOpenBuffet, onOpenExtend, onOpenTransfer
                     </span>
                     {!seg.isCurrent && (
                       <span className="opacity-75">
-                        ({formatDuration(seg.durationMinutes)} · ${Number(seg.cost || 0).toFixed(2)})
+                        ({formatDuration(seg.durationMinutes)} · {formatBaseMoney(seg.cost || 0)})
                       </span>
                     )}
                   </span>
@@ -204,7 +205,7 @@ const ActiveSessionCard = ({ session, onOpenBuffet, onOpenExtend, onOpenTransfer
                       {order.quantity > 1 ? `${order.quantity}x ` : ""}{order.item_name}
                       {order.note ? <span className="ms-1 opacity-75 font-normal">({order.note})</span> : null}
                     </span>
-                    <span className="opacity-60">${parseFloat(order.total_price).toFixed(2)}</span>
+                    <span className="opacity-60">{formatBaseMoney(parseFloat(order.total_price))}</span>
                     {canRemoveOrder && (
                       <button 
                         onClick={() => handleRemoveOrder(order.id, order.item_name)}
@@ -222,7 +223,7 @@ const ActiveSessionCard = ({ session, onOpenBuffet, onOpenExtend, onOpenTransfer
           </div>
           <div className="text-right shrink-0">
             <p className="text-xs dark:text-gray-400 text-gray-500">{t('est_total')}</p>
-            <p className="text-xl font-bold text-amber-400">{display.cost.toFixed(2)} USD</p>
+            <p className="text-xl font-bold text-amber-400">{formatBaseMoney(display.cost)}</p>
           </div>
         </div>
 

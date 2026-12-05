@@ -2,7 +2,12 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { hasAnyPermission, isOwnerUser } from '../utils/permissions';
-import { defaultCurrencySettings } from '../utils/currency';
+import {
+  defaultCurrencySettings,
+  formatCurrencyAmount,
+  getBaseCurrency,
+  getComparisonCurrency,
+} from '../utils/currency';
 import { buildSalePayloadItems } from '../utils/cafe';
 
 const AppContext = createContext(null);
@@ -54,6 +59,8 @@ const normalizeCafeItem = (item, currencySettings = defaultCurrencySettings) => 
   const trackStock = item.track_stock ?? item.trackStock ?? true;
   const stock = item.quantity_in_stock ?? item.stock ?? 0;
   const minStock = item.minimum_stock_level ?? item.minStock ?? 0;
+  const baseCur = getBaseCurrency(currencySettings);
+  const compCur = getComparisonCurrency(currencySettings);
   return {
     id: item.id,
     name: item.name,
@@ -64,10 +71,10 @@ const normalizeCafeItem = (item, currencySettings = defaultCurrencySettings) => 
     cost_price: parseFloat(item.cost_price) || 0,
     local_price: item.local_sale_price !== null && item.local_sale_price !== undefined ? parseFloat(item.local_sale_price) : null,
     local_cost_price: item.local_cost_price !== null && item.local_cost_price !== undefined ? parseFloat(item.local_cost_price) : null,
-    local_currency_code: currencySettings.local_currency_code || '',
-    original_price_currency: item.original_price_currency || 'USD',
+    local_currency_code: compCur,
+    original_price_currency: item.original_price_currency || baseCur,
     original_price_amount: item.original_price_amount,
-    original_cost_currency: item.original_cost_currency || 'USD',
+    original_cost_currency: item.original_cost_currency || baseCur,
     original_cost_amount: item.original_cost_amount,
     stock,
     minStock,
@@ -358,10 +365,22 @@ const translations = {
     from_currency: "From",
     to_currency: "To",
     configured_rate: "Configured rate",
-    analytics_money_hint: "Money values are shown in USD and the selected local currency.",
+    analytics_money_hint: "All accounts are recorded in your hall's base currency. Conversion is shown for comparison only.",
     swap_currencies: "Swap currencies",
-    exchange_rate_instruction: "Set the local currency value used by analytics and POS previews.",
-    local_currency_disabled: "Enable SYP or LBP here to show dual-currency analytics.",
+    exchange_rate_instruction: "Optional reference rate used strictly for approximate comparison and the currency calculator.",
+    local_currency_disabled: "Enable a reference exchange rate here to compare figures in the other currency.",
+    base_currency_label: "Base Currency",
+    choose_base_currency: "Choose Hall Base Currency",
+    choose_base_currency_hint: "All device prices, café items, sessions, receipts, and reports will be calculated and stored in this single currency.",
+    base_currency_usd_title: "US Dollar (USD)",
+    base_currency_usd_desc: "Prices and accounts in USD ($)",
+    base_currency_syp_title: "Syrian Pound (SYP)",
+    base_currency_syp_desc: "Prices and accounts in Syrian Pounds (SYP)",
+    base_currency_locked_hint: "Base currency is locked because sessions or sales have already been recorded.",
+    enable_comparison_rate: "Show approximate comparison in the other currency",
+    comparison_only_badge: "Comparison only",
+    syp_per_one_usd: "SYP per 1 USD",
+    cash_received_label: "Cash Received",
     system_not_configured: "System Not Configured",
     configure_devices_hint: "Add gaming devices in settings to start sessions.",
     quick_config: "Quick Configuration",
@@ -577,10 +596,10 @@ const translations = {
     setup_duplicate_id: "Duplicate ID: \"{id}\"",
     core_settings: "Core Settings",
     core_settings_subtitle: "Set currency and optional monthly expense categories. You can edit these later.",
-    enable_local_currency: "Enable local currency beside USD",
+    enable_local_currency: "Enable reference exchange rate for comparison only",
     currency: "Currency",
     currency_name: "Currency Name",
-    local_units_per_usd: "Local Units Per 1 USD",
+    local_units_per_usd: "SYP per 1 USD (Reference Rate)",
     monthly_expense_categories: "Monthly Expense Categories",
     local_currency_required: "Local currency code and name are required.",
     exchange_rate_required: "Exchange rate must be greater than 0.",
@@ -901,10 +920,22 @@ const translations = {
     from_currency: "من",
     to_currency: "إلى",
     configured_rate: "السعر المعتمد",
-    analytics_money_hint: "تظهر القيم المالية بالدولار وبالعملة المحلية المختارة.",
+    analytics_money_hint: "جميع الحسابات مسجلة بالعملة الأساسية للصالة. التحويل يظهر للمقارنة التقريبية فقط.",
     swap_currencies: "قلب العملات",
-    exchange_rate_instruction: "عيّن قيمة العملة المحلية المستخدمة في الإحصائيات ومعاينات نقاط البيع.",
-    local_currency_disabled: "فعّل الليرة السورية أو اللبنانية هنا لعرض الإحصائيات بالعملتين.",
+    exchange_rate_instruction: "سعر صرف مرجعي اختياري يُستخدم للمقارنة التقريبية وحاسبة العملات فقط ولا يؤثر على الفواتير المسجلة.",
+    local_currency_disabled: "فعّل سعر الصرف المرجعي هنا لمقارنة الأرقام بالعملة الأخرى.",
+    base_currency_label: "العملة الأساسية للنظام",
+    choose_base_currency: "اختر العملة الأساسية للصالة",
+    choose_base_currency_hint: "جميع أسعار الأجهزة والكافيه والجلسات والفواتير والتقارير ستُحسب وتُسجّل بهذه العملة فقط.",
+    base_currency_usd_title: "دولار أمريكي (USD)",
+    base_currency_usd_desc: "التسعير والمحاسبة بالدولار الأمريكي",
+    base_currency_syp_title: "ليرة سورية (SYP)",
+    base_currency_syp_desc: "التسعير والمحاسبة بالليرة السورية",
+    base_currency_locked_hint: "العملة الأساسية مقفلة لوجود جلسات أو مبيعات مسجلة مسبقاً لحماية دقة الحسابات.",
+    enable_comparison_rate: "تفعيل سعر الصرف للمقارنة بالعملة الأخرى فقط",
+    comparison_only_badge: "للمقارنة فقط",
+    syp_per_one_usd: "قيمة 1 دولار بالليرة السورية",
+    cash_received_label: "الكاش المستلم",
     system_not_configured: "النظام غير مُعدّ",
     configure_devices_hint: "أضف الأجهزة من الإعدادات لبدء الجلسات.",
     quick_config: "إعداد سريع",
@@ -1114,10 +1145,10 @@ const translations = {
     setup_duplicate_id: "المعرّف مكرر: \"{id}\"",
     core_settings: "الإعدادات الأساسية",
     core_settings_subtitle: "اضبط العملة وفئات المصاريف الشهرية الاختيارية. يمكنك تعديلها لاحقًا.",
-    enable_local_currency: "تفعيل عملة محلية بجانب الدولار",
+    enable_local_currency: "تفعيل سعر صرف مرجعي للمقارنة فقط",
     currency: "العملة",
     currency_name: "اسم العملة",
-    local_units_per_usd: "عدد وحدات العملة المحلية لكل 1 دولار",
+    local_units_per_usd: "قيمة 1 دولار بالليرة السورية (للمقارنة)",
     monthly_expense_categories: "فئات المصاريف الشهرية",
     local_currency_required: "رمز العملة المحلية واسمها مطلوبان.",
     exchange_rate_required: "يجب أن يكون سعر الصرف أكبر من 0.",
@@ -1305,6 +1336,11 @@ export const AppProvider = ({ children }) => {
   const [permissions, setPermissions] = useState({});
   const [features, setFeatures] = useState({});
   const [currencySettings, setCurrencySettings] = useState(defaultCurrencySettings);
+  const baseCurrency = getBaseCurrency(currencySettings);
+  const formatBaseMoney = useCallback(
+    (amount, options) => formatCurrencyAmount(amount, baseCurrency, options),
+    [baseCurrency],
+  );
   const [monthlyExpenseSettings, setMonthlyExpenseSettings] = useState({});
   const [monthlyExpenses, setMonthlyExpenses] = useState([]);
   const [darkMode, setDarkMode] = useState(() => {
@@ -1588,10 +1624,11 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  const makeDirectSale = async (items, paymentCurrency = 'USD') => {
+  const makeDirectSale = async (items, paymentCurrency = null) => {
     try {
       const payloadItems = buildSalePayloadItems(items);
-      const response = await axios.post('/sales/', { items: payloadItems, paymentCurrency });
+      const resolvedCurrency = paymentCurrency || baseCurrency;
+      const response = await axios.post('/sales/', { items: payloadItems, paymentCurrency: resolvedCurrency });
       await fetchData();
       return { success: true, data: response.data };
     } catch (e) {
@@ -1851,11 +1888,12 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  const endGroupAll = async (groupId, paymentCurrency = 'USD', discount = 0) => {
+  const endGroupAll = async (groupId, paymentCurrency = null, discount = 0) => {
     try {
+      const resolvedCurrency = paymentCurrency || baseCurrency;
       const res = await axios.post('/sessions/group_end_all/', {
         groupId,
-        paymentCurrency,
+        paymentCurrency: resolvedCurrency,
         discount,
       });
       mergeGroupSessionsIntoState(res.data?.sessions || []);
@@ -1866,9 +1904,10 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  const endSession = async (sessionId, discount = 0, paymentCurrency = 'USD') => {
+  const endSession = async (sessionId, discount = 0, paymentCurrency = null) => {
     try {
-      const res = await axios.post(`/sessions/${sessionId}/end/`, { discount, paymentCurrency });
+      const resolvedCurrency = paymentCurrency || baseCurrency;
+      const res = await axios.post(`/sessions/${sessionId}/end/`, { discount, paymentCurrency: resolvedCurrency });
       // Update local state smoothly
       setSessions(prev => prev.map(s => s.id === sessionId ? normalizeSession(res.data) : s));
     } catch (e) {
@@ -2007,9 +2046,12 @@ export const AppProvider = ({ children }) => {
   const saveSettings = async (newDevices, newCafeItems, newSystemName, newCurrencySettings = null) => {
     try {
       const centerName = newSystemName || systemName || 'Game Center';
+      let effectiveBaseCurrency = baseCurrency;
       if (newCurrencySettings) {
         const currencyRes = await axios.patch('/currency-settings/', newCurrencySettings);
-        setCurrencySettings(currencyRes.data || defaultCurrencySettings);
+        const savedCurrency = currencyRes.data || defaultCurrencySettings;
+        setCurrencySettings(savedCurrency);
+        effectiveBaseCurrency = getBaseCurrency(savedCurrency);
       }
       
       const resource_types = newDevices.map(d => ({
@@ -2058,9 +2100,9 @@ export const AppProvider = ({ children }) => {
         ? newCafeItems.map((c) => ({
             name: c.name,
             sale_price: c.price,
-            sale_price_currency: c.price_currency || 'USD',
+            sale_price_currency: c.price_currency || effectiveBaseCurrency,
             cost_price: c.cost_price || 0,
-            cost_price_currency: c.cost_currency || 'USD',
+            cost_price_currency: c.cost_currency || effectiveBaseCurrency,
             category_code: c.categoryCode || 'CAFE',
             quantity_in_stock: c.trackStock === false ? 0 : (c.stock !== undefined ? c.stock : 0),
             minimum_stock_level: c.trackStock === false ? 0 : (c.minStock !== undefined ? c.minStock : 0),
@@ -2138,9 +2180,9 @@ export const AppProvider = ({ children }) => {
           ? {
               name: item.name,
               sale_price: item.price,
-              sale_price_currency: item.price_currency || item.original_price_currency || 'USD',
+              sale_price_currency: baseCurrency,
               cost_price: item.cost_price || 0,
-              cost_price_currency: item.cost_currency || item.original_cost_currency || 'USD',
+              cost_price_currency: baseCurrency,
               quantity_in_stock: trackStock ? (item.stock ?? 0) : 0,
               minimum_stock_level: trackStock ? (item.minStock ?? 0) : 0,
               track_stock: trackStock,
@@ -2242,7 +2284,7 @@ export const AppProvider = ({ children }) => {
     <AppContext.Provider value={{
       sessions, devices, cafeItems, inventoryCategories, analytics, darkMode, isAuthenticated, hasCompletedSetup,
       bootstrapStatus, users, auditLogs, currentUser, permissions, features, systemName, language,
-      currencySettings, monthlyExpenseSettings, monthlyExpenses,
+      currencySettings, baseCurrency, formatBaseMoney, monthlyExpenseSettings, monthlyExpenses,
       toggleDarkMode, toggleLanguage, login, logout, bootstrapOwner, fetchBootstrapStatus, completeSetup, resetSetup,
       addSession, bulkStartSessions, addStationToGroup, removeStationFromGroup, toggleGroupPause, endGroupAll, endSession, deleteSession, togglePauseSession,
       extendSession, convertSessionToOpen, transferSessionStation, changeSessionTier,

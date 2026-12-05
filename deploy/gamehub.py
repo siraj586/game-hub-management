@@ -21,6 +21,7 @@ import os
 import secrets
 import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -118,7 +119,15 @@ def backup_before_update():
     target.mkdir(parents=True, exist_ok=True)
     # Same name pattern the app uses, so this copy appears in Settings > Backups.
     dest = target / f"gamehub-{stamp}-manual.sqlite3"
-    shutil.copy2(DB_FILE, dest)
+    temp = dest.with_suffix(".tmp")
+    src_conn = sqlite3.connect(str(DB_FILE))
+    dst_conn = sqlite3.connect(str(temp))
+    try:
+        src_conn.backup(dst_conn)
+    finally:
+        dst_conn.close()
+        src_conn.close()
+    temp.replace(dest)
     print(f"Backed up the database to {dest}")
 
 

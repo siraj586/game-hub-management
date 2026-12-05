@@ -1,3 +1,5 @@
+import { getCurrencyStep, USD_CURRENCY } from '../utils/currency';
+
 const inputClass =
   'w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-900 bg-white dark:border-gray-700 border-gray-200 dark:text-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition';
 
@@ -7,6 +9,7 @@ const isVipTier = (tier) => (tier.id || '').toLowerCase() === 'vip';
 const PricingTiersEditor = ({
   tiers = [],
   basePrice = 0,
+  baseCurrency = USD_CURRENCY,
   category = 'OTHER',
   onChange,
   language = 'en',
@@ -14,6 +17,7 @@ const PricingTiersEditor = ({
 }) => {
   const safeTiers = Array.isArray(tiers) ? tiers : [];
   const base = Number(basePrice) || 0;
+  const priceStep = getCurrencyStep(baseCurrency);
   const allowMultiControllers = category === 'CONSOLE';
 
   const multiTier = allowMultiControllers ? (safeTiers.find(isMultiTier) || null) : null;
@@ -118,11 +122,11 @@ const PricingTiersEditor = ({
             {multiTier && (
               <div className="mt-2.5">
                 <label className="block text-[10px] font-bold text-gray-400 mb-1">
-                  {t('tier_price')}
+                  {t('tier_price')} ({baseCurrency})
                 </label>
                 <input
                   type="number"
-                  step="0.25"
+                  step={priceStep}
                   min="0"
                   value={multiTier.price ?? ''}
                   onChange={(e) => updateMultiPrice(parseFloat(e.target.value) || 0)}
@@ -155,11 +159,11 @@ const PricingTiersEditor = ({
           {vipTier && (
             <div className="mt-2.5">
               <label className="block text-[10px] font-bold text-gray-400 mb-1">
-                {t('tier_price')}
+                {t('tier_price')} ({baseCurrency})
               </label>
               <input
                 type="number"
-                step="0.25"
+                step={priceStep}
                 min="0"
                 value={vipTier.price ?? ''}
                 onChange={(e) => updateVipPrice(parseFloat(e.target.value) || 0)}
@@ -197,11 +201,11 @@ const PricingTiersEditor = ({
             <div className="col-span-4">
               <input
                 type="number"
-                step="0.25"
+                step={priceStep}
                 min="0"
                 value={tier.price ?? ''}
                 onChange={(e) => updateCustomTier(idx, 'price', parseFloat(e.target.value) || 0)}
-                placeholder={t('tier_price')}
+                placeholder={`${t('tier_price')} (${baseCurrency})`}
                 className={inputClass}
               />
             </div>

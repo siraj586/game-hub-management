@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import {
   formatDuration,
-  formatMoney,
   formatOrderSummary,
   formatSessionCustomer,
   formatSessionNumber,
@@ -11,7 +10,7 @@ import {
 import SessionCorrectionModal from './SessionCorrectionModal';
 
 const SessionHistory = ({ onViewReceipt }) => {
-  const { sessions, deleteSession, permissions, clearAllActivity, t } = useApp();
+  const { sessions, formatBaseMoney, deleteSession, permissions, clearAllActivity, t } = useApp();
   const [correctionSession, setCorrectionSession] = useState(null);
   const [hidingSession, setHidingSession] = useState(null);
   const [hideReason, setHideReason] = useState('');
@@ -97,7 +96,7 @@ const SessionHistory = ({ onViewReceipt }) => {
                                 ({seg.deviceName || seg.deviceType} · {seg.pricingTier || t('standard_rate')})
                               </span>
                               <span>· {formatDuration(seg.durationMinutes)}</span>
-                              <span className="font-bold text-emerald-500">${Number(seg.cost || 0).toFixed(2)}</span>
+                              <span className="font-bold text-emerald-500">{formatBaseMoney(seg.cost || 0)}</span>
                             </div>
                           ))}
                         </div>
@@ -108,11 +107,11 @@ const SessionHistory = ({ onViewReceipt }) => {
                     </td>
                     <td className="px-4 py-2 font-mono dark:text-gray-300">{formatDuration(session.elapsedTime ?? session.durationMinutes)}</td>
                     <td className="px-4 py-2">
-                      <div className="font-bold text-emerald-500">{formatMoney(session.finalTotal ?? session.totalCost)}</div>
+                      <div className="font-bold text-emerald-500">{formatBaseMoney(session.finalTotal ?? session.totalCost)}</div>
                       {session.orders && session.orders.length > 0 && (
                         <div className="text-[10px] dark:text-gray-400 text-gray-500 mt-1 max-w-[200px] leading-tight">
                           <i className="fas fa-coffee text-amber-500/70"></i>{' '}
-                          ${Number(session.ordersCost || 0).toFixed(2)}: {formatOrderSummary(session.orders)}
+                          {formatBaseMoney(session.ordersCost || 0)}: {formatOrderSummary(session.orders)}
                         </div>
                       )}
                     </td>

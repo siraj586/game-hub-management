@@ -13,6 +13,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from api.business_day import business_today, day_bounds
+from api.currency import get_base_currency
 from api.models.core_model import DailyReport
 from api.models.gaming_model import Session
 from api.models.sales_model import Sale
@@ -54,8 +55,12 @@ def _variance(counted, expected):
 
 
 class DailyReportSerializer(serializers.ModelSerializer):
+    base_currency = serializers.SerializerMethodField()
     usd_variance = serializers.SerializerMethodField()
     local_variance = serializers.SerializerMethodField()
+    base_variance = serializers.SerializerMethodField()
+    expected_base = serializers.SerializerMethodField()
+    counted_base = serializers.SerializerMethodField()
     is_locked = serializers.SerializerMethodField()
     closed_by = serializers.SerializerMethodField()
 
@@ -63,9 +68,21 @@ class DailyReportSerializer(serializers.ModelSerializer):
         model = DailyReport
         fields = "__all__"
 
+    def get_base_currency(self, obj):
+        return (obj.metadata or {}).get("base_currency") or get_base_currency()
+
     def get_usd_variance(self, obj):
         value = _variance(obj.counted_usd, obj.actual_usd_received)
         return None if value is None else str(value)
+
+    def get_base_variance(self, obj):
+        return self.get_usd_variance(obj)
+
+    def get_expected_base(self, obj):
+        return str(obj.actual_usd_received)
+
+    def get_counted_base(self, obj):
+        return None if obj.counted_usd is None else str(obj.counted_usd)
 
     def get_local_variance(self, obj):
         value = _variance(obj.counted_local, obj.actual_local_received)
@@ -80,12 +97,20 @@ class DailyReportSerializer(serializers.ModelSerializer):
 
 class CloseDaySerializer(serializers.Serializer):
     date = serializers.DateField()
+    counted_base = serializers.DecimalField(
+        max_digits=18, decimal_places=2, min_value=Decimal("0"), required=False, allow_null=True
+    )
     counted_usd = serializers.DecimalField(
-        max_digits=12, decimal_places=2, min_value=Decimal("0"), required=False, allow_null=True
+        max_digits=18, decimal_places=2, min_value=Decimal("0"), required=False, allow_null=True
     )
     counted_local = serializers.DecimalField(
         max_digits=18, decimal_places=2, min_value=Decimal("0"), required=False, allow_null=True
     )
+
+    def validate(self, attrs):
+        if attrs.get("counted_usd") is None and attrs.get("counted_base") is not None:
+            attrs["counted_usd"] = attrs["counted_base"]
+        return attrs
 
 
 def _is_known(payment_currency, exchange_rate):
@@ -111,19 +136,20 @@ def _day_figures(target_date):
             orders_cost += Decimal(str(order.quantity)) * (order.unit_cost or Decimal("0"))
     standalone_cost = sum((s.total_cost or Decimal("0") for s in sales), Decimal("0"))
 
+    base_currency = get_base_currency()
     actual_usd = Decimal("0")
     actual_local = Decimal("0")
     for session in sessions:
         cur = session.original_payment_currency
-        if cur == "USD" and _is_known(cur, session.exchange_rate):
+        if cur == base_currency and _is_known(cur, session.exchange_rate):
             actual_usd += session.original_payment_amount or session.final_cost or Decimal("0")
-        elif cur not in (None, "", "USD", "UNKNOWN") and _is_known(cur, session.exchange_rate):
+        elif cur not in (None, "", base_currency, "UNKNOWN") and _is_known(cur, session.exchange_rate):
             actual_local += session.original_payment_amount or Decimal("0")
     for sale in sales:
         cur = sale.payment_currency
-        if cur == "USD" and _is_known(cur, sale.exchange_rate):
+        if cur == base_currency and _is_known(cur, sale.exchange_rate):
             actual_usd += sale.paid_amount or sale.total_price or Decimal("0")
-        elif cur not in (None, "", "USD", "UNKNOWN") and _is_known(cur, sale.exchange_rate):
+        elif cur not in (None, "", base_currency, "UNKNOWN") and _is_known(cur, sale.exchange_rate):
             actual_local += sale.paid_amount or Decimal("0")
 
     total_revenue = revenue_sessions + revenue_standalone
@@ -177,12 +203,16 @@ class DailyReportViewSet(PermissionByActionMixin, viewsets.ReadOnlyModelViewSet)
         report = DailyReport.objects.filter(date=target_date).first()
         is_closed = bool(report and report.metadata.get("locked_at"))
         running = Session.objects.filter(end_time__isnull=True).select_related("resource_unit")
+        base_currency = get_base_currency()
         return Response(
             {
                 "date": target_date.isoformat(),
+                "base_currency": base_currency,
                 **{key: str(value) for key, value in figures.items()},
+                "expected_base": str(figures["actual_usd_received"]),
                 "already_closed": is_closed,
                 "has_changes": is_closed and _figures_changed(report, figures),
+                "counted_base": str(report.counted_usd) if report and report.counted_usd is not None else None,
                 "counted_usd": str(report.counted_usd) if report and report.counted_usd is not None else None,
                 "counted_local": str(report.counted_local) if report and report.counted_local is not None else None,
                 "running_sessions": [
@@ -240,6 +270,7 @@ class DailyReportViewSet(PermissionByActionMixin, viewsets.ReadOnlyModelViewSet)
                 ]
             meta["locked_at"] = now().isoformat()
             meta["closed_by"] = request.user.username
+            meta["base_currency"] = get_base_currency()
 
             for field, value in {**figures, **counted}.items():
                 setattr(report, field, value)
@@ -252,12 +283,28 @@ class DailyReportViewSet(PermissionByActionMixin, viewsets.ReadOnlyModelViewSet)
     @action(detail=False, methods=["get"])
     def export(self, request):
         arabic = request.query_params.get("lang") == "ar"
+        base_currency = get_base_currency()
+        base_ar = "ل.س" if base_currency == "SYP" else "دولار"
+        columns = tuple(
+            (
+                key,
+                f"Expected {base_currency}" if key == "actual_usd_received"
+                else f"Counted {base_currency}" if key == "counted_usd"
+                else f"{base_currency} difference" if key == "usd_variance"
+                else en_label,
+                f"المتوقع ({base_ar})" if key == "actual_usd_received"
+                else f"المعدود ({base_ar})" if key == "counted_usd"
+                else f"الفرق ({base_ar})" if key == "usd_variance"
+                else ar_label,
+            )
+            for key, en_label, ar_label in EXPORT_COLUMNS
+        )
         workbook = Workbook()
         sheet = workbook.active
         sheet.title = "التقارير" if arabic else "Daily reports"
         sheet.sheet_view.rightToLeft = arabic
 
-        sheet.append([arabic_label if arabic else label for _, label, arabic_label in EXPORT_COLUMNS])
+        sheet.append([arabic_label if arabic else label for _, label, arabic_label in columns])
         for cell in sheet[1]:
             cell.font = Font(bold=True)
 
@@ -266,7 +313,7 @@ class DailyReportViewSet(PermissionByActionMixin, viewsets.ReadOnlyModelViewSet)
                 [
                     row[key] if key in ("date", "active_sessions_at_close") or row[key] is None
                     else float(row[key])
-                    for key, _, _ in EXPORT_COLUMNS
+                    for key, _, _ in columns
                 ]
             )
         sheet.freeze_panes = "A2"

@@ -7,6 +7,7 @@ import BackupsPanel from './BackupsPanel';
 import PricingTiersEditor from './PricingTiersEditor';
 import DeviceColorPicker from './DeviceColorPicker';
 import { DEVICE_COLOR_OPTIONS } from '../utils/helpers';
+import { formatCurrencyAmount, getCurrencyStep, getFineCurrencyStep, SYP_CURRENCY } from '../utils/currency';
 import { hasPermission } from '../utils/permissions';
 
 const expenseCategories = [
@@ -76,6 +77,7 @@ const StatPill = ({ label, value, color }) => (
 const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
   const {
     devices,
+    baseCurrency,
     monthlyExpenseSettings,
     monthlyExpenses,
     saveSettings,
@@ -88,6 +90,8 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
     showConfirm,
     t,
   } = useApp();
+  const priceStep = getCurrencyStep(baseCurrency);
+  const fineStep = getFineCurrencyStep(baseCurrency);
 
   const [tempDevices, setTempDevices] = useState([]);
   const [tempExpenseSettings, setTempExpenseSettings] = useState({});
@@ -166,7 +170,7 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
     const newIndex = tempDevices.length;
     setTempDevices(prev => [
       ...prev,
-      { id: newId, name: t('new_device'), prefix: newPrefix, count: 1, stations: [], pricing_strategy: 'HOURLY', base_price: 5.00, color: '', category: 'OTHER', pricing_tiers: [] },
+      { id: newId, name: t('new_device'), prefix: newPrefix, count: 1, stations: [], pricing_strategy: 'HOURLY', base_price: baseCurrency === SYP_CURRENCY ? 25000 : 5.00, color: '', category: 'OTHER', pricing_tiers: [] },
     ]);
     setExpandedDevice(newIndex);
   };
@@ -439,15 +443,15 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
                             />
                           </FieldGroup>
                           {enabledExpenseCategories.map(([key, labelKey]) => (
-                            <FieldGroup key={key} label={`${t(labelKey)} ($)`} col="">
+                            <FieldGroup key={key} label={`${t(labelKey)} (${baseCurrency})`} col="">
                               <input
                                 type="number"
-                                step="0.01"
+                                step={fineStep}
                                 min="0"
                                 value={tempMonthlyExpense[key] || ''}
                                 onChange={e => updateMonthlyExpense(key, e.target.value)}
                                 className={inputClass}
-                                placeholder="0.00"
+                                placeholder="0"
                               />
                             </FieldGroup>
                           ))}
@@ -551,7 +555,7 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
                                   <span className="text-gray-300 dark:text-gray-600">·</span>
                                   <span className="text-[10px] text-gray-400">
                                     <i className={`fas ${strategyIcon} me-1 opacity-60`} />
-                                    ${d.base_price}
+                                    {formatCurrencyAmount(d.base_price, baseCurrency)}
                                   </span>
                                   {(d.pricing_tiers || []).length > 0 && (
                                     <span className="text-[10px] text-indigo-500 font-bold">
@@ -653,15 +657,15 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
                                         <option value="PER_GAME">{t('per_game')}</option>
                                       </select>
                                     </FieldGroup>
-                                    <FieldGroup label={`${t('base_price')} ($)`} col="">
+                                    <FieldGroup label={`${t('base_price')} (${baseCurrency})`} col="">
                                       <input
                                         type="number"
-                                        step="0.5"
+                                        step={priceStep}
                                         min="0"
                                         value={d.base_price}
                                         onChange={e => updateDevice(index, 'base_price', parseFloat(e.target.value) || 0)}
                                         className={inputClass}
-                                        placeholder="0.00"
+                                        placeholder="0"
                                       />
                                     </FieldGroup>
                                     <FieldGroup label={t('count')} col="">
@@ -713,6 +717,7 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
                                     <PricingTiersEditor
                                       tiers={d.pricing_tiers || []}
                                       basePrice={d.base_price}
+                                      baseCurrency={baseCurrency}
                                       category={d.category || 'OTHER'}
                                       onChange={nextTiers => updateDevice(index, 'pricing_tiers', nextTiers)}
                                       language={language}

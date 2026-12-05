@@ -1,6 +1,11 @@
 from rest_framework import serializers
 from django.core.exceptions import ValidationError as DjangoValidationError
-from api.currency import BASE_CURRENCY, convert_money, get_currency_settings, usd_to_local
+from api.currency import (
+    base_to_comparison,
+    convert_money,
+    get_base_currency,
+    get_currency_settings,
+)
 from api.models import InventoryCategory, InventoryItem, User
 
 class InventoryCategorySerializer(serializers.ModelSerializer):
@@ -19,10 +24,10 @@ class InventoryItemSerializer(serializers.ModelSerializer):
     category_code = serializers.CharField(source="category.code", read_only=True)
     is_low_stock = serializers.SerializerMethodField()
     sale_price_currency = serializers.CharField(
-        max_length=3, write_only=True, required=False, default=BASE_CURRENCY
+        max_length=3, write_only=True, required=False, allow_blank=True
     )
     cost_price_currency = serializers.CharField(
-        max_length=3, write_only=True, required=False, default=BASE_CURRENCY
+        max_length=3, write_only=True, required=False, allow_blank=True
     )
     local_sale_price = serializers.SerializerMethodField()
     local_cost_price = serializers.SerializerMethodField()
@@ -49,6 +54,7 @@ class InventoryItemSerializer(serializers.ModelSerializer):
                 "Only owners can modify inventory pricing fields."
             )
         settings = get_currency_settings()
+        base_currency = get_base_currency(settings)
         for amount_field, currency_field, original_currency_field, original_amount_field in [
             (
                 "sale_price",
@@ -63,7 +69,7 @@ class InventoryItemSerializer(serializers.ModelSerializer):
                 "original_cost_amount",
             ),
         ]:
-            currency_code = attrs.pop(currency_field, BASE_CURRENCY).strip().upper()
+            currency_code = (attrs.pop(currency_field, None) or base_currency).strip().upper()
             if amount_field not in attrs:
                 continue
 
@@ -72,7 +78,7 @@ class InventoryItemSerializer(serializers.ModelSerializer):
                 attrs[amount_field] = convert_money(
                     original_amount,
                     currency_code,
-                    BASE_CURRENCY,
+                    base_currency,
                     settings=settings,
                 )
             except DjangoValidationError as exc:
@@ -87,7 +93,7 @@ class InventoryItemSerializer(serializers.ModelSerializer):
         if not settings.local_currency_enabled:
             return None
         try:
-            return usd_to_local(obj.sale_price, settings)
+            return base_to_comparison(obj.sale_price, settings)
         except DjangoValidationError:
             return None
 
@@ -96,6 +102,6 @@ class InventoryItemSerializer(serializers.ModelSerializer):
         if not settings.local_currency_enabled:
             return None
         try:
-            return usd_to_local(obj.cost_price, settings)
+            return base_to_comparison(obj.cost_price, settings)
         except DjangoValidationError:
             return None

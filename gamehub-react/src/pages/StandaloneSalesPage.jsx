@@ -3,10 +3,17 @@ import { useApp } from '../context/AppContext';
 import BuffetItemGrid from '../components/BuffetItemGrid';
 import InventoryManager from '../components/InventoryManager';
 import { canIncrementCartItem, isItemAvailable } from '../utils/cafe';
+import {
+  baseToComparison,
+  formatCurrencyAmount,
+  getComparisonCurrency,
+  getFineCurrencyStep,
+  isComparisonCurrencyEnabled,
+} from '../utils/currency';
 import { hasAnyPermission, hasPermission } from '../utils/permissions';
 
 const StandaloneSalesPage = () => {
-  const { cafeItems, makeDirectSale, permissions, systemName, currentUser, t, currencySettings } = useApp();
+  const { cafeItems, makeDirectSale, permissions, systemName, currentUser, t, currencySettings, baseCurrency, formatBaseMoney } = useApp();
   const [cart, setCart] = useState([]);
   const [lastReceipt, setLastReceipt] = useState(null);
   const [salesMode, setSalesMode] = useState('sell');
@@ -17,12 +24,9 @@ const StandaloneSalesPage = () => {
   const [customNote, setCustomNote] = useState('');
   const [editingNoteKey, setEditingNoteKey] = useState(null);
 
-  const dualCurrencyEnabled = currencySettings?.local_currency_enabled;
-  const localCurrencyCode = currencySettings?.local_currency_code || 'LOCAL';
-  const localRate = Number(currencySettings?.local_units_per_usd || 1);
-  // Phase 3: null until cashier explicitly picks when dual-currency is active
-  const [paymentCurrency, setPaymentCurrency] = useState(dualCurrencyEnabled ? null : 'USD');
-  const currencyChosen = !!paymentCurrency;
+  const fineStep = getFineCurrencyStep(baseCurrency);
+  const comparisonEnabled = isComparisonCurrencyEnabled(currencySettings);
+  const comparisonCurrency = getComparisonCurrency(currencySettings);
   const canCreateSale = hasPermission(permissions, 'can_create_standalone_sale');
   const canAddCustom = canCreateSale && hasPermission(permissions, 'can_add_custom_item');
   const canManageInventory = hasAnyPermission(permissions, ['can_manage_inventory', 'can_update_stock']);
@@ -99,11 +103,11 @@ const StandaloneSalesPage = () => {
 
   const totalCents = cart.reduce((sum, item) => sum + Math.round(Number(item.price) * 100) * item.quantity, 0);
   const total = totalCents / 100;
-  const localTotal = Math.round(totalCents * localRate / 100);
+  const comparisonTotal = comparisonEnabled ? baseToComparison(total, currencySettings) : null;
 
   const handleCheckout = async () => {
-    if (cart.length === 0 || !canCreateSale || !currencyChosen) return;
-    const result = await makeDirectSale(cart, paymentCurrency);
+    if (cart.length === 0 || !canCreateSale) return;
+    const result = await makeDirectSale(cart, baseCurrency);
     if (result.success) {
       setLastReceipt({
         ...result.data,
@@ -206,13 +210,13 @@ const StandaloneSalesPage = () => {
                   </div>
                   <div className="sm:col-span-2">
                     <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">
-                      {t('custom_item_price')}
+                      {t('custom_item_price')} ({baseCurrency})
                     </label>
                     <input
                       type="number"
                       required
                       min="0"
-                      step="0.01"
+                      step={fineStep}
                       value={customPrice}
                       onChange={(e) => setCustomPrice(e.target.value)}
                       className="w-full px-3 py-2 rounded-lg border text-sm dark:bg-gray-900 bg-white dark:border-gray-700 border-gray-200 dark:text-white"
@@ -220,12 +224,12 @@ const StandaloneSalesPage = () => {
                   </div>
                   <div className="sm:col-span-2">
                     <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">
-                      {t('custom_item_cost')}
+                      {t('custom_item_cost')} ({baseCurrency})
                     </label>
                     <input
                       type="number"
                       min="0"
-                      step="0.01"
+                      step={fineStep}
                       value={customCost}
                       onChange={(e) => setCustomCost(e.target.value)}
                       placeholder="0"
@@ -300,7 +304,7 @@ const StandaloneSalesPage = () => {
                               </span>
                             )}
                           </div>
-                          <p className="text-[10px] text-gray-500">${Number(item.price).toFixed(2)}</p>
+                          <p className="text-[10px] text-gray-500">{formatBaseMoney(item.price)}</p>
                           {item.note && !isEditingNote && (
                             <p className="text-[10px] text-amber-600 dark:text-amber-400 truncate mt-0.5">
                               <i className="fas fa-sticky-note me-1 opacity-75" />
@@ -356,34 +360,23 @@ const StandaloneSalesPage = () => {
               <div className="pt-4 border-t dark:border-gray-700 border-gray-200">
                 <div className="flex justify-between items-center mb-4">
                   <span className="text-xs font-bold uppercase text-gray-500">{t('total')}</span>
-                  <span className="text-2xl font-black text-indigo-600 dark:text-indigo-400">${total.toFixed(2)}</span>
-                </div>
-                {dualCurrencyEnabled && (
-                  <div className="mb-3">
-                    <label className="block text-[11px] font-bold text-gray-500 dark:text-gray-400 mb-1">
-                      Payment Currency <span className="text-red-500">*</span>
-                    </label>
-                    <select
-                      value={paymentCurrency ?? ''}
-                      onChange={(e) => setPaymentCurrency(e.target.value || null)}
-                      className={`w-full px-3 py-2 rounded-xl border text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-500 transition dark:bg-gray-700 bg-gray-50 dark:border-gray-600 border-gray-300 dark:text-white ${!currencyChosen ? 'border-red-400 dark:border-red-500' : ''}`}
-                    >
-                      <option value="">— select —</option>
-                      <option value="USD">USD (${total.toFixed(2)})</option>
-                      <option value={localCurrencyCode}>{localCurrencyCode} ({localTotal.toLocaleString()})</option>
-                    </select>
-                    {!currencyChosen && (
-                      <p className="text-red-500 text-[10px] mt-1 font-bold">Select a payment currency to continue.</p>
+                  <div className="text-end">
+                    <div className="text-2xl font-black text-indigo-600 dark:text-indigo-400">
+                      {formatBaseMoney(total)}
+                    </div>
+                    {comparisonTotal !== null && total > 0 && (
+                      <div className="text-xs font-bold text-gray-400">
+                        ≈ {formatCurrencyAmount(comparisonTotal, comparisonCurrency)}
+                      </div>
                     )}
                   </div>
-                )}
+                </div>
                 <button
                   type="button"
-                  disabled={cart.length === 0 || !canCreateSale || !currencyChosen}
+                  disabled={cart.length === 0 || !canCreateSale}
                   onClick={handleCheckout}
-                  title={!currencyChosen ? 'Select a payment currency first' : undefined}
                   className={`w-full py-4 rounded-2xl font-black text-lg flex items-center justify-center gap-2 transition
-                    ${cart.length === 0 || !canCreateSale || !currencyChosen
+                    ${cart.length === 0 || !canCreateSale
                       ? 'opacity-50 cursor-not-allowed bg-gray-300 dark:bg-gray-700'
                       : 'bg-gradient-to-r from-indigo-600 to-indigo-500 text-white hover:shadow-lg active:scale-95'
                     }`}
@@ -410,13 +403,13 @@ const StandaloneSalesPage = () => {
                         {item.quantity}x {item.name}
                         {item.note ? <span className="text-gray-400 ms-1">({item.note})</span> : null}
                       </span>
-                      <span>${(item.price * item.quantity).toFixed(2)} USD</span>
+                      <span>{formatBaseMoney(item.price * item.quantity)}</span>
                     </div>
                   ))}
                 </div>
                 <div className="flex justify-between pt-2 border-t dark:border-gray-700 border-gray-200 font-black">
                   <span>Total</span>
-                  <span>${Number(lastReceipt.total_price || total).toFixed(2)} USD</span>
+                  <span>{formatBaseMoney(lastReceipt.total_price || total)}</span>
                 </div>
               </div>
             </div>

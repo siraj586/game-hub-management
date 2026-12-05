@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import BuffetItemGrid from './BuffetItemGrid';
 import { isItemAvailable } from '../utils/cafe';
+import { getFineCurrencyStep } from '../utils/currency';
 import { hasPermission } from '../utils/permissions';
 
 const SessionOrderModal = ({ session, onClose }) => {
-  const { cafeItems, addOrderToSession, permissions, t } = useApp();
+  const { cafeItems, baseCurrency, addOrderToSession, permissions, t } = useApp();
+  const fineStep = getFineCurrencyStep(baseCurrency);
   const [note, setNote] = useState('');
   const [showCustomForm, setShowCustomForm] = useState(false);
   const [customName, setCustomName] = useState('');
@@ -131,20 +133,20 @@ const SessionOrderModal = ({ session, onClose }) => {
                       type="number"
                       required
                       min="0"
-                      step="0.01"
+                      step={fineStep}
                       value={customPrice}
                       onChange={(e) => setCustomPrice(e.target.value)}
-                      placeholder={t('custom_item_price')}
+                      placeholder={`${t('custom_item_price')} (${baseCurrency})`}
                       className="px-3 py-2 rounded-lg border text-sm dark:bg-gray-900 bg-white dark:border-gray-700 border-gray-200 dark:text-white"
                     />
                     <div className="grid grid-cols-2 gap-2">
                       <input
                         type="number"
                         min="0"
-                        step="0.01"
+                        step={fineStep}
                         value={customCost}
                         onChange={(e) => setCustomCost(e.target.value)}
-                        placeholder={t('custom_item_cost')}
+                        placeholder={`${t('custom_item_cost')} (${baseCurrency})`}
                         className="px-2.5 py-2 rounded-lg border text-xs dark:bg-gray-900 bg-white dark:border-gray-700 border-gray-200 dark:text-white"
                       />
                       <input

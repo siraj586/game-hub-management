@@ -5,7 +5,7 @@ import { isItemAvailable, isItemTracked } from '../utils/cafe';
 import { hasAnyPermission, hasPermission } from '../utils/permissions';
 
 const CafePanel = () => {
-  const { sessions, cafeItems, addOrderToSession, permissions, showAlert, t } = useApp();
+  const { sessions, cafeItems, formatBaseMoney, addOrderToSession, permissions, showAlert, t } = useApp();
   const [selectedSessionId, setSelectedSessionId] = useState('');
   const [isQuickSellOpen, setIsQuickSellOpen] = useState(false);
 
@@ -94,12 +94,7 @@ const CafePanel = () => {
                   ${itemDisabled ? 'opacity-50 cursor-not-allowed bg-gray-200 dark:bg-gray-800 border-gray-300 dark:border-gray-700' : 'bg-gradient-to-r dark:from-gray-700 dark:to-gray-600 from-gray-100 to-gray-200 border-gray-300 dark:border-gray-500 hover:shadow-md active:scale-95'}
                 `}
               >
-                <span>{item.name} (${item.price.toFixed(2)} USD)</span>
-                {item.local_price !== null && item.local_price !== undefined && (
-                  <span className="text-[10px] text-gray-500 dark:text-gray-400">
-                    {item.local_price.toFixed(2)} {item.local_currency_code}
-                  </span>
-                )}
+                <span>{item.name} ({formatBaseMoney(item.price)})</span>
                 {tracked ? (
                   <>
                     <span className={`text-[10px] font-mono mt-0.5 ${item.stock < 1 ? 'text-red-500' : 'text-emerald-600 dark:text-emerald-400'}`}>

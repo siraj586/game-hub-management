@@ -16,8 +16,8 @@ class InventoryItem(models.Model):
     )
     name = models.CharField(max_length=150)
     sku = models.CharField(max_length=50, blank=True)
-    sale_price = models.DecimalField(max_digits=10, decimal_places=2)
-    cost_price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    sale_price = models.DecimalField(max_digits=14, decimal_places=2)
+    cost_price = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     original_price_currency = models.CharField(max_length=3, blank=True, default="USD")
     original_price_amount = models.DecimalField(
         max_digits=18, decimal_places=2, null=True, blank=True

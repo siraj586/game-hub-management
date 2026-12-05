@@ -11,9 +11,9 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from api.currency import (
-    BASE_CURRENCY,
     convert_money,
     frozen_rate_for_currency,
+    get_base_currency,
     get_currency_settings,
     round_money,
 )
@@ -332,7 +332,7 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
             custom_price_per_hour=data.get("pricePerHour"),
             fixed_price=data.get("fixedPrice"),
             prepaid_amount_usd=data.get("prepaid_amount_usd"),
-            original_payment_currency=data.get("original_payment_currency", "USD"),
+            original_payment_currency=data.get("original_payment_currency", get_base_currency()),
             original_payment_amount=data.get("original_payment_amount"),
             duration_hours=data.get("durationHours"),
             planned_end_time=data.get("planned_end_time"),
@@ -482,7 +482,7 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                 custom_price_per_hour=data.get("pricePerHour"),
                 fixed_price=data.get("fixedPrice"),
                 prepaid_amount_usd=data.get("prepaid_amount_usd"),
-                original_payment_currency=data.get("original_payment_currency", "USD"),
+                original_payment_currency=data.get("original_payment_currency", get_base_currency()),
                 original_payment_amount=data.get("original_payment_amount"),
                 duration_hours=data.get("durationHours"),
                 planned_end_time=data.get("planned_end_time"),
@@ -586,7 +586,7 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
             custom_price_per_hour=data.get("pricePerHour"),
             fixed_price=data.get("fixedPrice"),
             prepaid_amount_usd=data.get("prepaid_amount_usd"),
-            original_payment_currency=data.get("original_payment_currency", "USD"),
+            original_payment_currency=data.get("original_payment_currency", get_base_currency()),
             original_payment_amount=data.get("original_payment_amount"),
             duration_hours=data.get("durationHours"),
             planned_end_time=data.get("planned_end_time"),
@@ -878,6 +878,8 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
             )
 
         prior_rental_usd = session.get_rental_cost()
+        currency_settings = get_currency_settings()
+        base_currency = get_base_currency(currency_settings)
 
         if amount_raw not in (None, ""):
             prepaid_amount, error = self._parse_money(amount_raw, "prepaidAmount")
@@ -898,8 +900,8 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                 converted_usd = convert_money(
                     prepaid_amount,
                     payment_currency,
-                    BASE_CURRENCY,
-                    settings=get_currency_settings(),
+                    base_currency,
+                    settings=currency_settings,
                 )
             except DjangoValidationError as exc:
                 return Response({"error": exc.message}, status=status.HTTP_400_BAD_REQUEST)
@@ -941,7 +943,7 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
             if session.prepaid_amount_usd is not None:
                 session.prepaid_amount_usd = round_money(prior_rental_usd + added_usd)
                 if (
-                    session.original_payment_currency == BASE_CURRENCY
+                    session.original_payment_currency == base_currency
                     and session.original_payment_amount is not None
                 ):
                     session.original_payment_amount = session.prepaid_amount_usd
@@ -1470,7 +1472,9 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
         item_name = request.data.get("name")
         unit_price = request.data.get("price")
         raw_cost = request.data.get("costPrice", request.data.get("unitCost"))
-        price_currency = (request.data.get("priceCurrency") or BASE_CURRENCY).strip().upper()
+        currency_settings = get_currency_settings()
+        base_currency = get_base_currency(currency_settings)
+        price_currency = (request.data.get("priceCurrency") or base_currency).strip().upper()
         note = str(request.data.get("note") or "").strip()[:200]
         inventory_item = None
         is_custom = False
@@ -1537,11 +1541,10 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                         {"error": "Cost cannot be negative."},
                         status=status.HTTP_400_BAD_REQUEST,
                     )
-            if price_currency != BASE_CURRENCY:
-                settings = get_currency_settings()
+            if price_currency != base_currency:
                 try:
-                    unit_price = convert_money(unit_price, price_currency, BASE_CURRENCY, settings=settings)
-                    unit_cost = convert_money(unit_cost, price_currency, BASE_CURRENCY, settings=settings)
+                    unit_price = convert_money(unit_price, price_currency, base_currency, settings=currency_settings)
+                    unit_cost = convert_money(unit_cost, price_currency, base_currency, settings=currency_settings)
                 except DjangoValidationError as exc:
                     return Response({"error": exc.message}, status=status.HTTP_400_BAD_REQUEST)
 

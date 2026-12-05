@@ -8,14 +8,17 @@ import {
   getRevenueTrend,
 } from '../utils/helpers';
 import {
-  BASE_CURRENCY,
+  baseToComparison,
   canManageCurrencySettings,
   convertMoney,
   defaultCurrencySettings,
   formatCurrencyAmount,
+  getBaseCurrency,
+  getComparisonCurrency,
   getCurrencyOptions,
-  isLocalCurrencyEnabled,
-  usdToLocal,
+  isComparisonCurrencyEnabled,
+  SYP_CURRENCY,
+  USD_CURRENCY,
 } from '../utils/currency';
 import StatCard from '../components/StatCard';
 import HarvestDayModal from '../components/HarvestDayModal';
@@ -33,6 +36,7 @@ const AnalyticsPage = () => {
     analytics,
     permissions,
     currencySettings,
+    baseCurrency,
     language,
     checkAutoEnd,
     saveCurrencySettings,
@@ -41,8 +45,8 @@ const AnalyticsPage = () => {
   } = useApp();
 
   const [calculatorAmount, setCalculatorAmount] = useState('1');
-  const [calculatorFrom, setCalculatorFrom] = useState(BASE_CURRENCY);
-  const [calculatorTo, setCalculatorTo] = useState(BASE_CURRENCY);
+  const [calculatorFrom, setCalculatorFrom] = useState(baseCurrency);
+  const [calculatorTo, setCalculatorTo] = useState(baseCurrency);
   const [analyticsPeriod, setAnalyticsPeriod] = useState('today');
   const [analyticsSource, setAnalyticsSource] = useState('all');
   const [singleDay, setSingleDay] = useState(new Date().toISOString().slice(0, 10));
@@ -94,27 +98,27 @@ const AnalyticsPage = () => {
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { fetchAnalytics(); }, [fetchAnalytics]);
 
-  const currencyOptions = useMemo(() => getCurrencyOptions(currencySettings), [currencySettings]);
-  const localCurrency = currencyOptions.find((o) => o.code !== BASE_CURRENCY)?.code || '';
-  const dualCurrencyEnabled = isLocalCurrencyEnabled(currencySettings);
-  const isCurrencyOption = (code) => currencyOptions.some((o) => o.code === code);
-  const calculatorFromCurrency = isCurrencyOption(calculatorFrom) ? calculatorFrom : BASE_CURRENCY;
-  const fallbackToCurrency = dualCurrencyEnabled ? localCurrency : BASE_CURRENCY;
-  const configuredToCurrency = isCurrencyOption(calculatorTo) ? calculatorTo : fallbackToCurrency;
-  const calculatorToCurrency =
-    dualCurrencyEnabled && calculatorFromCurrency === BASE_CURRENCY && configuredToCurrency === BASE_CURRENCY
-      ? localCurrency
-      : configuredToCurrency;
-
   const activeSessions = sessions.filter((s) => !s.endTime);
   const activeAnalytics = filteredAnalytics || analytics;
+  const activeBaseCurrency = activeAnalytics?.baseCurrency || baseCurrency;
+  const currencyOptions = useMemo(() => getCurrencyOptions(currencySettings), [currencySettings]);
+  const comparisonCurrency = activeAnalytics?.comparisonCurrency || getComparisonCurrency(currencySettings);
+  const comparisonEnabled = isComparisonCurrencyEnabled(currencySettings);
+  const isCurrencyOption = (code) => currencyOptions.some((o) => o.code === code);
+  const calculatorFromCurrency = isCurrencyOption(calculatorFrom) ? calculatorFrom : activeBaseCurrency;
+  const fallbackToCurrency = comparisonEnabled ? comparisonCurrency : activeBaseCurrency;
+  const configuredToCurrency = isCurrencyOption(calculatorTo) ? calculatorTo : fallbackToCurrency;
+  const calculatorToCurrency =
+    comparisonEnabled && calculatorFromCurrency === activeBaseCurrency && configuredToCurrency === activeBaseCurrency
+      ? comparisonCurrency
+      : configuredToCurrency;
+
   const dailyBreakdown = activeAnalytics?.dailyBreakdown || [];
   const detail = activeAnalytics?.detail || { sessions: [], sales: [], sessionSales: [] };
   const detailSessions = detail.sessions || [];
   const detailSales = detail.sales || [];
   const detailSessionSales = detail.sessionSales || [];
-  const todayRevenue = activeAnalytics ? (activeAnalytics.revenueUsd ?? activeAnalytics.completedRevenue ?? 0) : 0;
-  const todayRate = activeAnalytics?.todayRate ?? null;
+  const todayRevenue = activeAnalytics ? (activeAnalytics.revenueBase ?? activeAnalytics.revenueUsd ?? activeAnalytics.completedRevenue ?? 0) : 0;
   const unknownCount = activeAnalytics?.unknownTransactionCount ?? 0;
   const netProfit = activeAnalytics ? activeAnalytics.netProfit : 0;
   const monthlyExpenses = activeAnalytics ? activeAnalytics.monthlyExpenses || 0 : 0;
@@ -134,38 +138,36 @@ const AnalyticsPage = () => {
     currencySettings,
   );
 
-  const formatUsd = (value) => formatCurrencyAmount(value, BASE_CURRENCY);
+  const formatUsd = (value) => formatCurrencyAmount(value, activeBaseCurrency);
 
-  // Local-currency secondary value for figures that are NOT real cash received
-  // (net profit, expenses, capital) — always labeled as an estimate so it can
-  // never be mistaken for money actually in the register.
+  // Approximate comparison-only display in the opposite currency (USD <-> SYP)
   const formatLocalEstimate = (value) => {
-    if (!dualCurrencyEnabled) return null;
-    const amount = formatCurrencyAmount(usdToLocal(value, currencySettings), localCurrency);
+    if (!comparisonEnabled) return null;
+    const converted = baseToComparison(value, currencySettings);
+    if (converted === null) return null;
+    const amount = formatCurrencyAmount(converted, comparisonCurrency);
     return (
       <span title={t('estimate_disclaimer')}>
-        {`≈ ${amount} (${t('estimated_today_rate_label')})`}
+        {`≈ ${amount} (${t('comparison_only_badge')})`}
       </span>
     );
   };
 
-  // Revenue secondary value shows BOTH the real cash actually received in
-  // local currency (from closed-day records) and a today's-rate estimate of
-  // the full USD revenue, clearly labeled so they can't be confused.
   const actualLocalReceived = Number(activeAnalytics?.actualLocalReceived || 0);
-  const revenueLocalSecondary = dualCurrencyEnabled ? (
+  const revenueComparisonAmount = comparisonEnabled ? baseToComparison(todayRevenue, currencySettings) : null;
+  const revenueLocalSecondary = comparisonEnabled ? (
     <>
       {actualLocalReceived > 0 && (
         <div>
-          {`${t('actual_received_label')}: ${actualLocalReceived.toLocaleString()} ${localCurrency}`}
+          {`${t('actual_received_label')}: ${formatCurrencyAmount(actualLocalReceived, comparisonCurrency)}`}
         </div>
       )}
-      {todayRate && (
+      {revenueComparisonAmount !== null && (
         <div className="font-semibold text-indigo-400 dark:text-indigo-300/80" title={t('estimate_disclaimer')}>
-          {`≈ ${Math.round(todayRevenue * todayRate).toLocaleString()} ${localCurrency} (${t('estimated_today_rate_label')})`}
+          {`≈ ${formatCurrencyAmount(revenueComparisonAmount, comparisonCurrency)} (${t('comparison_only_badge')})`}
         </div>
       )}
-      {!actualLocalReceived && !todayRate && unknownCount > 0 && (
+      {unknownCount > 0 && (
         <div>{t(unknownCount > 1 ? 'unknown_txns_excluded' : 'unknown_txn_excluded').replace('{count}', unknownCount)}</div>
       )}
     </>
@@ -173,7 +175,7 @@ const AnalyticsPage = () => {
     t(unknownCount > 1 ? 'unknown_txns_excluded' : 'unknown_txn_excluded').replace('{count}', unknownCount)
   ) : null;
 
-  // Badge showing how a transaction was actually paid
+  // Badge showing transaction currency
   const PaymentBadge = ({ currency, paidAmount }) => {
     if (!currency || currency === 'UNKNOWN') {
       return (
@@ -183,11 +185,11 @@ const AnalyticsPage = () => {
         </span>
       );
     }
-    if (currency === BASE_CURRENCY) {
+    if (currency === activeBaseCurrency) {
       return (
         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-black bg-sky-500/15 text-sky-400">
-          <i className="fas fa-dollar-sign text-[9px]" />
-          USD
+          <i className={`fas ${activeBaseCurrency === USD_CURRENCY ? 'fa-dollar-sign' : 'fa-coins'} text-[9px]`} />
+          {activeBaseCurrency}
         </span>
       );
     }
@@ -195,7 +197,7 @@ const AnalyticsPage = () => {
       <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-black bg-violet-500/15 text-violet-400">
         <i className="fas fa-coins text-[9px]" />
         {paidAmount != null
-          ? `${Number(paidAmount).toLocaleString()} ${currency}`
+          ? formatCurrencyAmount(paidAmount, currency)
           : currency}
       </span>
     );
@@ -205,28 +207,58 @@ const AnalyticsPage = () => {
     setCalculatorFrom(calculatorToCurrency);
     setCalculatorTo(calculatorFromCurrency);
   };
+  const tempBaseCurrency = getBaseCurrency(tempCurrency);
+  const tempComparisonCurrency = tempBaseCurrency === SYP_CURRENCY ? USD_CURRENCY : SYP_CURRENCY;
+  const canChangeBaseCurrency = tempCurrency.can_change_base_currency !== false;
+
   const updateCurrency = (field, value) => setTempCurrency((prev) => ({ ...prev, [field]: value }));
-  const toggleLocalCurrency = (enabled) =>
+  const selectTempBaseCurrency = (nextBase) => {
+    if (!canChangeBaseCurrency) return;
+    const nextComp = nextBase === SYP_CURRENCY ? USD_CURRENCY : SYP_CURRENCY;
     setTempCurrency((prev) => ({
       ...prev,
-      local_currency_enabled: enabled,
-      local_currency_code: enabled ? (prev.local_currency_code || 'SYP') : prev.local_currency_code,
-      local_currency_name: enabled ? (prev.local_currency_name || t('syrian_pound')) : prev.local_currency_name,
+      base_currency_code: nextBase,
+      comparison_currency_code: nextComp,
+      local_currency_code: prev.local_currency_enabled ? nextComp : '',
+      local_currency_name: prev.local_currency_enabled
+        ? nextComp === SYP_CURRENCY
+          ? t('syrian_pound')
+          : 'US Dollar'
+        : '',
     }));
+  };
+  const toggleLocalCurrency = (enabled) =>
+    setTempCurrency((prev) => {
+      const curBase = getBaseCurrency(prev);
+      const compCode = curBase === SYP_CURRENCY ? USD_CURRENCY : SYP_CURRENCY;
+      return {
+        ...prev,
+        local_currency_enabled: enabled,
+        local_currency_code: compCode,
+        local_currency_name: compCode === SYP_CURRENCY ? t('syrian_pound') : 'US Dollar',
+      };
+    });
 
   const handleSaveCurrency = async () => {
     if (tempCurrency.local_currency_enabled) {
-      if (!tempCurrency.local_currency_code || !tempCurrency.local_currency_name) {
-        await showAlert(t('local_currency_required'));
-        return;
-      }
       if (!(Number(tempCurrency.local_units_per_usd) > 0)) {
         await showAlert(t('exchange_rate_required'));
         return;
       }
     }
+    const payload = {
+      base_currency_code: tempBaseCurrency,
+      local_currency_enabled: Boolean(tempCurrency.local_currency_enabled),
+      local_currency_code: tempCurrency.local_currency_enabled ? tempComparisonCurrency : '',
+      local_currency_name: tempCurrency.local_currency_enabled
+        ? tempComparisonCurrency === SYP_CURRENCY
+          ? t('syrian_pound')
+          : 'US Dollar'
+        : '',
+      local_units_per_usd: tempCurrency.local_units_per_usd || null,
+    };
     setSavingCurrency(true);
-    await saveCurrencySettings(tempCurrency);
+    await saveCurrencySettings(payload);
     setSavingCurrency(false);
   };
 
@@ -236,18 +268,21 @@ const AnalyticsPage = () => {
     closeHarvestModal();
     await checkAutoEnd();
     await fetchAnalytics();
-    const localLine =
-      dualCurrencyEnabled && Number(report.actual_local_received) > 0
-        ? `
-${localCurrency}: ${Number(report.actual_local_received).toLocaleString()}`
+    const reportCurrency = report.base_currency || activeBaseCurrency;
+    const fmtRep = (val) => formatCurrencyAmount(val, reportCurrency);
+    const secondaryLine =
+      Number(report.actual_local_received) > 0
+        ? `\n${comparisonCurrency}: ${formatCurrencyAmount(report.actual_local_received, comparisonCurrency)}`
         : '';
+    const varianceVal = report.base_variance ?? report.usd_variance;
     const differenceLine =
-      report.usd_variance !== null ? `
-${t('cash_difference')}: ${formatUsd(report.usd_variance)}` : '';
+      varianceVal !== null && varianceVal !== undefined
+        ? `\n${t('cash_difference')}: ${fmtRep(varianceVal)}`
+        : '';
     await showAlert(
-      `${t('total_revenue')}: ${formatUsd(report.total_revenue)}
-${t('usd_received')}: ${formatUsd(report.actual_usd_received)}${localLine}${differenceLine}
-${t('net_profit')}: ${formatUsd(report.net_profit)}`,
+      `${t('total_revenue')}: ${fmtRep(report.total_revenue)}
+${t('cash_received_label')}: ${fmtRep(report.expected_base ?? report.actual_usd_received)}${secondaryLine}${differenceLine}
+${t('net_profit')}: ${fmtRep(report.net_profit)}`,
       { title: `${t('daily_report')} ✓`, variant: 'success' },
     );
   };
@@ -287,7 +322,7 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
       {harvestDate && (
         <HarvestDayModal
           date={harvestDate}
-          localCurrency={dualCurrencyEnabled ? localCurrency : ''}
+          localCurrency={comparisonEnabled ? comparisonCurrency : ''}
           onClose={closeHarvestModal}
           onDone={handleHarvestDone}
           onAlreadyClosed={handleAlreadyClosed}
@@ -682,12 +717,12 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
                 </span>
                 {Number(selectedDaySummary.actualUsdReceived) > 0 && (
                   <span className="px-2.5 py-1 rounded-lg bg-sky-500/10 text-sky-500 font-bold">
-                    {formatUsd(selectedDaySummary.actualUsdReceived)} USD
+                    {formatUsd(selectedDaySummary.actualUsdReceived)}
                   </span>
                 )}
-                {dualCurrencyEnabled && Number(selectedDaySummary.actualLocalReceived) > 0 && (
+                {Number(selectedDaySummary.actualLocalReceived) > 0 && (
                   <span className="px-2.5 py-1 rounded-lg bg-violet-500/10 text-violet-500 font-bold">
-                    {Number(selectedDaySummary.actualLocalReceived).toLocaleString()} {localCurrency}
+                    {formatCurrencyAmount(selectedDaySummary.actualLocalReceived, comparisonCurrency)}
                   </span>
                 )}
               </div>
@@ -1039,13 +1074,16 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
                 {t('currency_calculator')}
               </h3>
               <p className="text-xs dark:text-gray-500 text-gray-400 mt-1">
-                {dualCurrencyEnabled ? t('analytics_money_hint') : t('local_currency_disabled')}
+                {comparisonEnabled ? t('analytics_money_hint') : t('local_currency_disabled')}
               </p>
             </div>
             <span className="px-3 py-1 rounded-full text-xs font-black bg-indigo-500/10 text-indigo-500">
-              {dualCurrencyEnabled
-                ? `1 ${BASE_CURRENCY} = ${formatCurrencyAmount(currencySettings.local_units_per_usd, localCurrency)}`
-                : BASE_CURRENCY}
+              {comparisonEnabled
+                ? `1 ${USD_CURRENCY} = ${formatCurrencyAmount(
+                    currencySettings.local_units_per_usd,
+                    activeBaseCurrency === SYP_CURRENCY ? SYP_CURRENCY : comparisonCurrency,
+                  )}`
+                : activeBaseCurrency}
             </span>
           </div>
 
@@ -1136,14 +1174,42 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
             )}
           </div>
           <div className="space-y-3">
-            <div className="flex justify-between items-center border-b dark:border-gray-700 border-gray-100 pb-3">
-              <span className="text-sm dark:text-gray-300 text-gray-600">{BASE_CURRENCY}</span>
-              <span className="font-black dark:text-white text-gray-800">{formatCurrencyAmount(1, BASE_CURRENCY)}</span>
+            <div className="flex justify-between items-center border-b dark:border-gray-700 border-gray-100 pb-3 gap-2">
+              <span className="text-sm font-bold dark:text-gray-300 text-gray-600">{t('base_currency_label')}</span>
+              {canManageCurrency && canChangeBaseCurrency ? (
+                <div className="inline-flex rounded-lg border dark:border-gray-700 border-gray-200 p-0.5 dark:bg-gray-900 bg-gray-100">
+                  {[USD_CURRENCY, SYP_CURRENCY].map((code) => (
+                    <button
+                      key={code}
+                      type="button"
+                      onClick={() => selectTempBaseCurrency(code)}
+                      className={`px-3 py-1 rounded-md text-xs font-black transition ${
+                        tempBaseCurrency === code
+                          ? 'bg-emerald-500 text-white shadow-sm'
+                          : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-white'
+                      }`}
+                    >
+                      {code}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+                  <i className="fas fa-lock text-[10px]" />
+                  {activeBaseCurrency}
+                </span>
+              )}
             </div>
+            {canManageCurrency && !canChangeBaseCurrency && (
+              <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                <i className="fas fa-info-circle me-1" />
+                {t('base_currency_locked_hint')}
+              </p>
+            )}
             {canManageCurrency ? (
               <>
-                <label className="flex items-center justify-between gap-3 rounded-lg border dark:border-gray-700 border-gray-200 dark:bg-gray-900 bg-gray-50 px-3 py-2.5 text-sm font-bold text-gray-700 dark:text-gray-300">
-                  <span>{t('enable_local_currency')}</span>
+                <label className="flex items-center justify-between gap-3 rounded-lg border dark:border-gray-700 border-gray-200 dark:bg-gray-900 bg-gray-50 px-3 py-2.5 text-sm font-bold text-gray-700 dark:text-gray-300 cursor-pointer">
+                  <span>{t('enable_comparison_rate')} ({tempComparisonCurrency})</span>
                   <input
                     type="checkbox"
                     checked={Boolean(tempCurrency.local_currency_enabled)}
@@ -1152,45 +1218,18 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
                   />
                 </label>
                 {tempCurrency.local_currency_enabled && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
                     <label className="block">
                       <span className="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">
-                        {t('currency')}
-                      </span>
-                      <select
-                        value={tempCurrency.local_currency_code || 'SYP'}
-                        onChange={(e) => {
-                          const code = e.target.value;
-                          updateCurrency('local_currency_code', code);
-                          updateCurrency('local_currency_name', code === 'SYP' ? t('syrian_pound') : t('lebanese_pound'));
-                        }}
-                        className="w-full rounded-lg px-3 py-2.5 dark:bg-gray-900 bg-gray-50 border dark:border-gray-700 border-gray-200 dark:text-white text-gray-800 outline-none focus:ring-2 focus:ring-indigo-500"
-                      >
-                        <option value="SYP">SYP</option>
-                        <option value="LBP">LBP</option>
-                      </select>
-                    </label>
-                    <label className="block">
-                      <span className="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">
-                        {t('local_units_per_usd')}
+                        {t('syp_per_one_usd')} (1 USD = ? SYP)
                       </span>
                       <input
                         type="number"
-                        min="0.01"
-                        step="0.01"
+                        min="1"
+                        step="1"
                         value={tempCurrency.local_units_per_usd || ''}
                         onChange={(e) => updateCurrency('local_units_per_usd', e.target.value)}
-                        className="w-full rounded-lg px-3 py-2.5 dark:bg-gray-900 bg-gray-50 border dark:border-gray-700 border-gray-200 dark:text-white text-gray-800 outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
-                    </label>
-                    <label className="block sm:col-span-2">
-                      <span className="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">
-                        {t('currency_name')}
-                      </span>
-                      <input
-                        type="text"
-                        value={tempCurrency.local_currency_name || ''}
-                        onChange={(e) => updateCurrency('local_currency_name', e.target.value)}
+                        placeholder="13800"
                         className="w-full rounded-lg px-3 py-2.5 dark:bg-gray-900 bg-gray-50 border dark:border-gray-700 border-gray-200 dark:text-white text-gray-800 outline-none focus:ring-2 focus:ring-indigo-500"
                       />
                     </label>
@@ -1199,17 +1238,22 @@ ${t('net_profit')}: ${formatUsd(report.net_profit)}`,
               </>
             ) : (
               <div className="flex justify-between items-center border-b dark:border-gray-700 border-gray-100 pb-3">
-                <span className="text-sm dark:text-gray-300 text-gray-600">{localCurrency || 'SYP / LBP'}</span>
+                <span className="text-sm dark:text-gray-300 text-gray-600">
+                  {t('comparison_only_badge')} ({comparisonCurrency})
+                </span>
                 <span className="font-black text-indigo-500">
-                  {dualCurrencyEnabled
-                    ? formatCurrencyAmount(currencySettings.local_units_per_usd, localCurrency)
+                  {comparisonEnabled
+                    ? `1 USD = ${formatCurrencyAmount(
+                        currencySettings.local_units_per_usd,
+                        activeBaseCurrency === SYP_CURRENCY ? SYP_CURRENCY : comparisonCurrency,
+                      )}`
                     : '--'}
                 </span>
               </div>
             )}
             <p className="text-xs text-gray-400 leading-relaxed">
               {t('configured_rate')}
-              {dualCurrencyEnabled ? `: ${currencySettings.local_currency_name || localCurrency}` : ''}
+              {comparisonEnabled ? `: 1 USD = ${Number(currencySettings.local_units_per_usd).toLocaleString()} SYP (${t('comparison_only_badge')})` : ''}
             </p>
           </div>
         </div>

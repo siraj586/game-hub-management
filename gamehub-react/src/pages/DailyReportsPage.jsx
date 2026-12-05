@@ -1,13 +1,11 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { useApp } from '../context/AppContext';
-import { BASE_CURRENCY, formatCurrencyAmount } from '../utils/currency';
+import { formatCurrencyAmount, getComparisonCurrency } from '../utils/currency';
 import { escapeHtml } from '../utils/helpers';
 
 const inputClass =
   'px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 dark:text-white text-sm';
-
-const usd = (value) => formatCurrencyAmount(value, BASE_CURRENCY);
 
 const varianceClass = (value) => {
   if (value === null || value === undefined) return 'text-gray-400';
@@ -26,15 +24,17 @@ const downloadBlob = (blob, filename) => {
 };
 
 const DailyReportsPage = () => {
-  const { currencySettings, language, showAlert, t } = useApp();
+  const { currencySettings, baseCurrency, language, showAlert, t } = useApp();
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState(null);
 
-  const localCode = currencySettings?.local_currency_code || 'LOCAL';
-  const local = (value) => formatCurrencyAmount(value, localCode);
+  const fmtReport = (report, value) =>
+    formatCurrencyAmount(value, report?.base_currency || baseCurrency);
+  const secondaryCode = getComparisonCurrency(currencySettings);
+  const fmtSecondary = (value) => formatCurrencyAmount(value, secondaryCode);
   const rangeParams = useCallback(
     () => ({ ...(start && { start }), ...(end && { end }) }),
     [start, end],
@@ -85,12 +85,16 @@ const DailyReportsPage = () => {
     ];
     const rows = reports.map((report) => [
       report.date,
-      usd(report.total_revenue),
-      usd(report.total_cost),
-      usd(report.net_profit),
-      usd(report.actual_usd_received),
-      report.counted_usd === null ? '—' : usd(report.counted_usd),
-      report.usd_variance === null ? '—' : usd(report.usd_variance),
+      fmtReport(report, report.total_revenue),
+      fmtReport(report, report.total_cost),
+      fmtReport(report, report.net_profit),
+      fmtReport(report, report.expected_base ?? report.actual_usd_received),
+      (report.counted_base ?? report.counted_usd) === null
+        ? '—'
+        : fmtReport(report, report.counted_base ?? report.counted_usd),
+      (report.base_variance ?? report.usd_variance) === null
+        ? '—'
+        : fmtReport(report, report.base_variance ?? report.usd_variance),
       report.closed_by || '—',
     ]);
     const cells = (values, tag) =>
@@ -178,22 +182,27 @@ const DailyReportsPage = () => {
                   <td colSpan="8" className="text-center py-8 dark:text-gray-400 text-gray-500">{t('no_reports')}</td>
                 </tr>
               )}
-              {reports.map((report) => (
+              {reports.map((report) => {
+                const countedVal = report.counted_base ?? report.counted_usd;
+                const varianceVal = report.base_variance ?? report.usd_variance;
+                const hasSecondaryCash =
+                  Number(report.actual_local_received) > 0 || report.counted_local !== null;
+                return (
                 <Fragment key={report.id}>
                   <tr
                     onClick={() => setExpandedId((current) => (current === report.id ? null : report.id))}
                     className="cursor-pointer border-b dark:border-gray-700 border-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700/40"
                   >
                     <td className="px-4 py-2 font-mono text-xs dark:text-gray-300">{report.date}</td>
-                    <td className="px-4 py-2 font-bold dark:text-white text-gray-800">{usd(report.total_revenue)}</td>
-                    <td className="px-4 py-2 dark:text-gray-300">{usd(report.total_cost)}</td>
-                    <td className="px-4 py-2 font-bold text-emerald-500">{usd(report.net_profit)}</td>
-                    <td className="px-4 py-2 dark:text-gray-300">{usd(report.actual_usd_received)}</td>
+                    <td className="px-4 py-2 font-bold dark:text-white text-gray-800">{fmtReport(report, report.total_revenue)}</td>
+                    <td className="px-4 py-2 dark:text-gray-300">{fmtReport(report, report.total_cost)}</td>
+                    <td className="px-4 py-2 font-bold text-emerald-500">{fmtReport(report, report.net_profit)}</td>
+                    <td className="px-4 py-2 dark:text-gray-300">{fmtReport(report, report.expected_base ?? report.actual_usd_received)}</td>
                     <td className="px-4 py-2 dark:text-gray-300">
-                      {report.counted_usd === null ? t('not_counted') : usd(report.counted_usd)}
+                      {countedVal === null || countedVal === undefined ? t('not_counted') : fmtReport(report, countedVal)}
                     </td>
-                    <td className={`px-4 py-2 font-bold ${varianceClass(report.usd_variance)}`}>
-                      {report.usd_variance === null ? '—' : usd(report.usd_variance)}
+                    <td className={`px-4 py-2 font-bold ${varianceClass(varianceVal)}`}>
+                      {varianceVal === null || varianceVal === undefined ? '—' : fmtReport(report, varianceVal)}
                     </td>
                     <td className="px-4 py-2 dark:text-gray-300">{report.closed_by || '—'}</td>
                   </tr>
@@ -201,13 +210,17 @@ const DailyReportsPage = () => {
                     <tr className="border-b dark:border-gray-700 border-gray-200 bg-gray-50 dark:bg-gray-900/40">
                       <td colSpan="8" className="px-4 py-3">
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-                          <DetailItem label={t('revenue_sessions')} value={usd(report.revenue_sessions)} />
-                          <DetailItem label={t('revenue_sales')} value={usd(report.revenue_standalone)} />
-                          <DetailItem label={`${t('expected_cash')} (${localCode})`} value={local(report.actual_local_received)} />
-                          <DetailItem
-                            label={`${t('counted_cash')} (${localCode})`}
-                            value={report.counted_local === null ? t('not_counted') : local(report.counted_local)}
-                          />
+                          <DetailItem label={t('revenue_sessions')} value={fmtReport(report, report.revenue_sessions)} />
+                          <DetailItem label={t('revenue_sales')} value={fmtReport(report, report.revenue_standalone)} />
+                          {hasSecondaryCash && (
+                            <>
+                              <DetailItem label={`${t('expected_cash')} (${secondaryCode})`} value={fmtSecondary(report.actual_local_received)} />
+                              <DetailItem
+                                label={`${t('counted_cash')} (${secondaryCode})`}
+                                value={report.counted_local === null ? t('not_counted') : fmtSecondary(report.counted_local)}
+                              />
+                            </>
+                          )}
                           <DetailItem label={t('running_at_close')} value={report.active_sessions_at_close} />
                           <DetailItem
                             label={t('report_updates')}
@@ -218,7 +231,8 @@ const DailyReportsPage = () => {
                     </tr>
                   )}
                 </Fragment>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
