@@ -18,7 +18,7 @@ import {
   EndGroupModal,
 } from '../components/GroupSessionModals';
 
-const SessionsPage = ({ onOpenSettings, resetSetup }) => {
+const SessionsPage = ({ onOpenSettings }) => {
   const { sessions, devices, permissions, t } = useApp();
   const [orderSession, setOrderSession] = useState(null);
   const [finalizeSessionId, setFinalizeSessionId] = useState(null);
@@ -53,17 +53,10 @@ const SessionsPage = ({ onOpenSettings, resetSetup }) => {
           <button
             type="button"
             onClick={onOpenSettings}
-            className="w-full py-4 rounded-xl bg-indigo-600 text-white font-bold mb-3"
+            className="w-full py-4 rounded-xl bg-indigo-600 text-white font-bold"
           >
             <i className="fas fa-magic me-2" />
             {t('quick_config')}
-          </button>
-          <button
-            type="button"
-            onClick={resetSetup}
-            className="w-full py-3 rounded-xl border dark:border-gray-600 border-gray-300 font-bold dark:text-gray-300 text-gray-600"
-          >
-            {t('rerun_setup')}
           </button>
         </div>
       </div>

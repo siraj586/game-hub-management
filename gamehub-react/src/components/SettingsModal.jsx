@@ -83,11 +83,9 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
     saveSettings,
     saveMonthlyExpenseSettings,
     saveMonthlyExpense,
-    resetSetup,
     permissions,
     language,
     showAlert,
-    showConfirm,
     t,
   } = useApp();
   const priceStep = getCurrencyStep(baseCurrency);
@@ -326,26 +324,6 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
               </button>
             ))}
 
-            {/* Divider + Reset */}
-            {canFullConfig && (
-              <div className="pt-3 mt-3 border-t border-gray-200 dark:border-gray-700">
-                <button
-                  onClick={async () => {
-                    const confirmed = await showConfirm({
-                      title: t('rerun_setup'),
-                      message: t('rerun_setup_confirm'),
-                      confirmText: t('dialog_reset'),
-                      variant: 'danger',
-                    });
-                    if (confirmed) resetSetup();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold text-red-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition text-left"
-                >
-                  <i className="fas fa-rotate-left w-4 text-center" />
-                  {t('rerun_setup')}
-                </button>
-              </div>
-            )}
           </aside>
 
           {/* Content Area */}

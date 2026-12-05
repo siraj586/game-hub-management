@@ -384,7 +384,6 @@ const translations = {
     system_not_configured: "System Not Configured",
     configure_devices_hint: "Add gaming devices in settings to start sessions.",
     quick_config: "Quick Configuration",
-    rerun_setup: "Re-run Setup Wizard",
     active: "active",
     daily_report_title: "Daily Report",
     daily_report_subtitle: "Inventory harvest and profit summary for",
@@ -463,7 +462,6 @@ const translations = {
     dialog_confirm_title: "Confirm action",
     dialog_delete: "Delete",
     dialog_clear: "Clear",
-    dialog_reset: "Reset",
     dialog_remove: "Remove",
     correct_session: "Correct session",
     dialog_end: "End Session",
@@ -542,7 +540,6 @@ const translations = {
     shop_name_label: "Shop / Center Name",
     passwords_do_not_match: "New passwords do not match.",
     profile_updated_success: "Profile updated successfully.",
-    rerun_setup_confirm: "This will take you back to the Setup Wizard. Continue?",
     settings_devices_required: "All fields must be filled out for devices.",
     settings_duplicate_device: "Device ID \"{id}\" is duplicated.",
     staff_accounts_permissions: "Staff Accounts & Permissions",
@@ -939,7 +936,6 @@ const translations = {
     system_not_configured: "النظام غير مُعدّ",
     configure_devices_hint: "أضف الأجهزة من الإعدادات لبدء الجلسات.",
     quick_config: "إعداد سريع",
-    rerun_setup: "إعادة معالج الإعداد",
     active: "نشط",
     daily_report_title: "التقرير اليومي",
     daily_report_subtitle: "حصاد المخزون وملخص الأرباح ليوم",
@@ -1018,7 +1014,6 @@ const translations = {
     dialog_confirm_title: "تأكيد العملية",
     dialog_delete: "حذف",
     dialog_clear: "مسح",
-    dialog_reset: "إعادة ضبط",
     dialog_remove: "إزالة",
     correct_session: "تصحيح الجلسة",
     dialog_end: "إنهاء الجلسة",
@@ -1091,7 +1086,6 @@ const translations = {
     shop_name_label: "اسم المتجر / المركز",
     passwords_do_not_match: "كلمتا المرور الجديدتان غير متطابقتين.",
     profile_updated_success: "تم تحديث الملف الشخصي بنجاح.",
-    rerun_setup_confirm: "سيتم نقلك إلى معالج الإعداد من جديد. هل تريد المتابعة؟",
     settings_devices_required: "يجب تعبئة جميع حقول الأجهزة.",
     settings_duplicate_device: "معرّف الجهاز \"{id}\" مكرر.",
     staff_accounts_permissions: "حسابات الموظفين والصلاحيات",
@@ -1785,14 +1779,6 @@ export const AppProvider = ({ children }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const resetSetup = () => {
-    if (currentUser?.id) {
-      localStorage.removeItem(setupStorageKey(currentUser.id));
-    }
-    localStorage.removeItem('gamehub_setup_complete');
-    setHasCompletedSetup(false);
-  };
-
   const completeSetup = () => {
     if (currentUser?.id) {
       localStorage.setItem(setupStorageKey(currentUser.id), 'true');
@@ -2285,7 +2271,7 @@ export const AppProvider = ({ children }) => {
       sessions, devices, cafeItems, inventoryCategories, analytics, darkMode, isAuthenticated, hasCompletedSetup,
       bootstrapStatus, users, auditLogs, currentUser, permissions, features, systemName, language,
       currencySettings, baseCurrency, formatBaseMoney, monthlyExpenseSettings, monthlyExpenses,
-      toggleDarkMode, toggleLanguage, login, logout, bootstrapOwner, fetchBootstrapStatus, completeSetup, resetSetup,
+      toggleDarkMode, toggleLanguage, login, logout, bootstrapOwner, fetchBootstrapStatus, completeSetup,
       addSession, bulkStartSessions, addStationToGroup, removeStationFromGroup, toggleGroupPause, endGroupAll, endSession, deleteSession, togglePauseSession,
       extendSession, convertSessionToOpen, transferSessionStation, changeSessionTier,
       addOrderToSession, removeOrderFromSession, checkAutoEnd, saveSettings,

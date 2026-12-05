@@ -16,7 +16,6 @@ function MainApp() {
   const {
     permissions,
     checkAutoEnd,
-    resetSetup,
     devices,
   } = useApp();
 
@@ -57,10 +56,7 @@ function MainApp() {
       case 'sessions':
       default:
         return (
-          <SessionsPage
-            onOpenSettings={() => setCurrentPage('settings')}
-            resetSetup={resetSetup}
-          />
+          <SessionsPage onOpenSettings={() => setCurrentPage('settings')} />
         );
     }
   };
