@@ -9,6 +9,7 @@ import DeviceColorPicker from './DeviceColorPicker';
 import { DEVICE_COLOR_OPTIONS } from '../utils/helpers';
 import { formatCurrencyAmount, getCurrencyStep, getFineCurrencyStep, SYP_CURRENCY } from '../utils/currency';
 import { hasPermission } from '../utils/permissions';
+import { CONTROLLER_TIER_IDS } from '../utils/pricing';
 
 const expenseCategories = [
   ['electricity', 'expense_electricity', 'fa-bolt'],
@@ -130,7 +131,7 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
       const next = { ...d, [field]: value };
       if (field === 'category' && value !== 'CONSOLE') {
         next.pricing_tiers = (d.pricing_tiers || []).filter(
-          tier => (tier.id || '').toLowerCase() !== 'multi'
+          tier => !CONTROLLER_TIER_IDS.includes((tier.id || '').toLowerCase())
         );
       }
       return next;

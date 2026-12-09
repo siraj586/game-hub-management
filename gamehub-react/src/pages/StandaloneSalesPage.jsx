@@ -21,8 +21,6 @@ const StandaloneSalesPage = () => {
   const [customName, setCustomName] = useState('');
   const [customPrice, setCustomPrice] = useState('');
   const [customCost, setCustomCost] = useState('');
-  const [customNote, setCustomNote] = useState('');
-  const [editingNoteKey, setEditingNoteKey] = useState(null);
 
   const fineStep = getFineCurrencyStep(baseCurrency);
   const comparisonEnabled = isComparisonCurrencyEnabled(currencySettings);
@@ -50,7 +48,7 @@ const StandaloneSalesPage = () => {
         return prev.map((i) => (!i.isCustom && i.id === item.id ? { ...i, quantity: i.quantity + 1 } : i));
       }
       if (!isItemAvailable(item, 0)) return prev;
-      return [...prev, { ...item, cartKey: String(item.id), quantity: 1, note: '' }];
+      return [...prev, { ...item, cartKey: String(item.id), quantity: 1 }];
     });
   };
 
@@ -71,13 +69,11 @@ const StandaloneSalesPage = () => {
         cost_price: costNum,
         trackStock: false,
         quantity: 1,
-        note: customNote.trim(),
       },
     ]);
     setCustomName('');
     setCustomPrice('');
     setCustomCost('');
-    setCustomNote('');
     setShowCustomForm(false);
   };
 
@@ -95,12 +91,6 @@ const StandaloneSalesPage = () => {
     });
   };
 
-  const updateCartNote = (cartKey, noteValue) => {
-    setCart((prev) =>
-      prev.map((i) => (getCartKey(i) === cartKey ? { ...i, note: noteValue } : i))
-    );
-  };
-
   const totalCents = cart.reduce((sum, item) => sum + Math.round(Number(item.price) * 100) * item.quantity, 0);
   const total = totalCents / 100;
   const comparisonTotal = comparisonEnabled ? baseToComparison(total, currencySettings) : null;
@@ -116,7 +106,6 @@ const StandaloneSalesPage = () => {
         receiptDate: result.data?.timestamp || new Date().toISOString(),
       });
       setCart([]);
-      setEditingNoteKey(null);
     }
   };
 
@@ -195,7 +184,7 @@ const StandaloneSalesPage = () => {
                   onSubmit={addCustomToCart}
                   className="p-4 rounded-xl border border-indigo-500/30 bg-indigo-500/5 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end"
                 >
-                  <div className="sm:col-span-4">
+                  <div className="sm:col-span-6">
                     <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">
                       {t('custom_item_name')}
                     </label>
@@ -237,19 +226,6 @@ const StandaloneSalesPage = () => {
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">
-                      {t('order_note_optional')}
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={200}
-                      value={customNote}
-                      onChange={(e) => setCustomNote(e.target.value)}
-                      placeholder={t('order_note_placeholder')}
-                      className="w-full px-2.5 py-2 rounded-lg border text-xs dark:bg-gray-900 bg-white dark:border-gray-700 border-gray-200 dark:text-white"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
                     <button
                       type="submit"
                       disabled={!customName.trim() || customPrice === ''}
@@ -288,11 +264,10 @@ const StandaloneSalesPage = () => {
                 )}
                 {cart.map((item) => {
                   const key = getCartKey(item);
-                  const isEditingNote = editingNoteKey === key;
                   return (
                     <div
                       key={key}
-                      className="bg-white dark:bg-gray-800 p-3 rounded-xl shadow-sm space-y-2"
+                      className="bg-white dark:bg-gray-800 p-3 rounded-xl shadow-sm"
                     >
                       <div className="flex justify-between items-center gap-2">
                         <div className="min-w-0 flex-1">
@@ -305,26 +280,8 @@ const StandaloneSalesPage = () => {
                             )}
                           </div>
                           <p className="text-[10px] text-gray-500">{formatBaseMoney(item.price)}</p>
-                          {item.note && !isEditingNote && (
-                            <p className="text-[10px] text-amber-600 dark:text-amber-400 truncate mt-0.5">
-                              <i className="fas fa-sticky-note me-1 opacity-75" />
-                              {item.note}
-                            </p>
-                          )}
                         </div>
                         <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setEditingNoteKey(isEditingNote ? null : key)}
-                            title={t('order_note_optional')}
-                            className={`w-7 h-7 rounded-lg text-xs transition ${
-                              item.note || isEditingNote
-                                ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                                : 'bg-gray-100 dark:bg-gray-700 text-gray-400 hover:text-amber-500'
-                            }`}
-                          >
-                            <i className="fas fa-sticky-note" />
-                          </button>
                           <button
                             type="button"
                             onClick={() => adjustQty(key, -1)}
@@ -342,16 +299,6 @@ const StandaloneSalesPage = () => {
                           </button>
                         </div>
                       </div>
-                      {isEditingNote && (
-                        <input
-                          type="text"
-                          maxLength={200}
-                          value={item.note || ''}
-                          onChange={(e) => updateCartNote(key, e.target.value)}
-                          placeholder={t('order_note_placeholder')}
-                          className="w-full px-2.5 py-1.5 rounded-lg border text-xs dark:bg-gray-900 bg-gray-50 dark:border-gray-700 border-gray-200 dark:text-white outline-none focus:ring-2 focus:ring-amber-500/40"
-                        />
-                      )}
                     </div>
                   );
                 })}
@@ -399,10 +346,7 @@ const StandaloneSalesPage = () => {
                 <div className="border-t dark:border-gray-700 border-gray-200 pt-2 space-y-1">
                   {lastReceipt.items.map((item) => (
                     <div key={getCartKey(item)} className="flex justify-between text-xs">
-                      <span>
-                        {item.quantity}x {item.name}
-                        {item.note ? <span className="text-gray-400 ms-1">({item.note})</span> : null}
-                      </span>
+                      <span>{item.quantity}x {item.name}</span>
                       <span>{formatBaseMoney(item.price * item.quantity)}</span>
                     </div>
                   ))}

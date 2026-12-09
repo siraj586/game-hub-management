@@ -9,6 +9,7 @@ import {
 } from '../utils/currency';
 import PricingTiersEditor from './PricingTiersEditor';
 import DeviceColorPicker from './DeviceColorPicker';
+import { CONTROLLER_TIER_IDS } from '../utils/pricing';
 
 const STEP_DEVICE = 0;
 const STEP_SYSTEM = 1;
@@ -182,7 +183,7 @@ const DeviceStep = ({
         const next = { ...d, [field]: value };
         if (field === 'category' && value !== 'CONSOLE') {
           next.pricing_tiers = (d.pricing_tiers || []).filter(
-            (tier) => (tier.id || '').toLowerCase() !== 'multi',
+            tier => !CONTROLLER_TIER_IDS.includes((tier.id || '').toLowerCase())
           );
         }
         return next;

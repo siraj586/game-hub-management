@@ -1,7 +1,7 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
 from rest_framework import viewsets
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -13,7 +13,7 @@ from api.passwords import password_problems
 from .auth_view import _shop_name_from_flags, _set_shop_name
 from api.serializers import UserSerializer
 from api.throttles import LoginRateThrottle
-from .permissions_view import IsOwner
+from .permissions_view import IsOwner, is_owner_user
 
 
 class UserViewSet(viewsets.ModelViewSet):
@@ -30,6 +30,13 @@ class UserViewSet(viewsets.ModelViewSet):
     def perform_update(self, serializer):
         user = self.get_object()
         data = serializer.validated_data
+        # Own credentials go through /auth/me/, which asks for the current
+        # password and hands back a fresh token so the owner stays logged in.
+        if user.id == self.request.user.id:
+            if data.get("password"):
+                raise ValidationError({"password": "Change your own password from My Profile."})
+            if data.get("username", user.username) != user.username:
+                raise ValidationError({"username": "Change your own username from My Profile."})
         if self._is_last_owner(user):
             if data.get("role", user.role) != User.ROLE_OWNER:
                 raise ValidationError({"role": "The last owner account cannot be demoted."})
@@ -135,12 +142,13 @@ def _serialize_profile(user):
 
 
 def _update_own_profile(request):
-    """Self-service profile edit. Every authenticated user may change their
-    own username/email/password (current password required for either).
-    Only owners (or superusers) may also rename the shop."""
+    """Owner-only profile edit (username, email, password, shop name). A new
+    username or password requires the current password. Staff accounts are
+    managed by the owner through /users/."""
     user = request.user
     data = request.data
-    is_owner = user.role == User.ROLE_OWNER or user.is_superuser
+    if not is_owner_user(user):
+        raise PermissionDenied("Only the owner can edit account details.")
 
     wants_username_change = "username" in data and (data.get("username") or "").strip() != user.username
     wants_password_change = bool(data.get("new_password"))
@@ -169,13 +177,14 @@ def _update_own_profile(request):
 
     if wants_password_change:
         new_password = data.get("new_password")
+        if "confirm_password" in data and data.get("confirm_password") != new_password:
+            raise ValidationError({"confirm_password": "Passwords do not match."})
+        if user.check_password(new_password):
+            raise ValidationError({"new_password": "The new password must differ from the current one."})
         problems = password_problems(new_password, user)
         if problems:
             raise ValidationError({"new_password": problems})
         user.set_password(new_password)
-
-    if "shop_name" in data and not is_owner:
-        raise ValidationError({"shop_name": "Only the owner can rename the shop."})
 
     user.save()
 

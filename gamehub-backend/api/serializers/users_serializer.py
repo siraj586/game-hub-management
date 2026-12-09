@@ -29,6 +29,14 @@ class UserSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id", "is_superuser"]
 
+    def validate_username(self, value):
+        others = User.objects.filter(username__iexact=value)
+        if self.instance:
+            others = others.exclude(id=self.instance.id)
+        if others.exists():
+            raise serializers.ValidationError("This username is already taken.")
+        return value
+
     def validate_role(self, value):
         allowed_roles = {
             User.ROLE_OWNER,

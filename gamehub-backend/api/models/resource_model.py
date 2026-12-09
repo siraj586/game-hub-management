@@ -113,12 +113,21 @@ def normalize_pricing_tiers(tiers):
     return normalized
 
 
+# Price matrix stored in pricing_tiers. Standard 1-2 controllers is base_price.
+#   p3 = standard 3P    multi = standard 4P    vip = VIP (1-2P)
+#   vip_p3 = VIP 3P     vip_p4 = VIP 4P
+CONTROLLER_TIER_IDS = frozenset({"p3", "multi", "vip_p3", "vip_p4"})
+
+
 def filter_pricing_tiers_for_category(tiers, category):
-    """4-controller (multi) mode only applies to consoles."""
+    """Controller-count prices (3P / 4P) only apply to consoles."""
     resolved = category or DEVICE_CATEGORY_OTHER
     if resolved == DEVICE_CATEGORY_CONSOLE:
         return list(tiers or [])
-    return [t for t in (tiers or []) if str(t.get("id") or "").lower() != "multi"]
+    return [
+        t for t in (tiers or [])
+        if str(t.get("id") or "").lower() not in CONTROLLER_TIER_IDS
+    ]
 
 
 class ResourceType(models.Model):

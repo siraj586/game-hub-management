@@ -8,6 +8,7 @@ import {
   formatSessionTitle,
 } from '../utils/helpers';
 import SessionCorrectionModal from './SessionCorrectionModal';
+import { formatTierName } from '../utils/pricing';
 
 const SessionHistory = ({ onViewReceipt }) => {
   const { sessions, formatBaseMoney, deleteSession, permissions, clearAllActivity, t } = useApp();
@@ -83,7 +84,7 @@ const SessionHistory = ({ onViewReceipt }) => {
                         {session.stationId} <span className="text-xs opacity-70">({session.deviceType})</span>
                         {session.pricingTier?.label && (
                           <span className="ms-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-300">
-                            {session.pricingTier.label}
+                            {formatTierName(session.pricingTier.label, t)}
                           </span>
                         )}
                       </div>
@@ -93,7 +94,7 @@ const SessionHistory = ({ onViewReceipt }) => {
                             <div key={`${seg.station}-${idx}`} className="flex items-center gap-1 flex-wrap">
                               <span className="font-mono font-bold">{seg.station}</span>
                               <span className="opacity-80">
-                                ({seg.deviceName || seg.deviceType} · {seg.pricingTier || t('standard_rate')})
+                                ({seg.deviceName || seg.deviceType} · {formatTierName(seg.pricingTier, t)})
                               </span>
                               <span>· {formatDuration(seg.durationMinutes)}</span>
                               <span className="font-bold text-emerald-500">{formatBaseMoney(seg.cost || 0)}</span>

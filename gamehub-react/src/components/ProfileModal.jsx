@@ -1,6 +1,9 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
+import PasswordInput, { PasswordRules } from './PasswordInput';
+import { isPasswordAcceptable } from '../utils/password';
+import { isOwnerUser } from '../utils/permissions';
 
 const inputClass =
   'w-full px-3 py-2.5 rounded-lg border text-sm dark:bg-gray-900 bg-white dark:border-gray-700 border-gray-200 dark:text-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition';
@@ -17,7 +20,7 @@ const FieldGroup = ({ label, hint, children }) => (
 
 const ProfileModal = ({ isOpen, onClose }) => {
   const { currentUser, systemName, updateOwnProfile, showAlert, t } = useApp();
-  const isOwner = currentUser?.role === 'OWNER' || currentUser?.is_superuser;
+  const isOwner = isOwnerUser(currentUser);
 
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -40,7 +43,8 @@ const ProfileModal = ({ isOpen, onClose }) => {
     }
   }, [isOpen, currentUser, systemName]);
 
-  if (!isOpen) return null;
+  // Staff accounts are managed by the owner from the users panel.
+  if (!isOpen || !isOwner) return null;
 
   const usernameChanged = username.trim() !== (currentUser?.username || '');
   const wantsPasswordChange = newPassword.length > 0;
@@ -49,6 +53,10 @@ const ProfileModal = ({ isOpen, onClose }) => {
   const handleSave = async () => {
     setError('');
 
+    if (wantsPasswordChange && !isPasswordAcceptable(newPassword, username)) {
+      setError(t('pw_not_strong_enough'));
+      return;
+    }
     if (wantsPasswordChange && newPassword !== confirmPassword) {
       setError(t('passwords_do_not_match'));
       return;
@@ -60,9 +68,12 @@ const ProfileModal = ({ isOpen, onClose }) => {
 
     const payload = { email: email.trim() };
     if (usernameChanged) payload.username = username.trim();
-    if (wantsPasswordChange) payload.new_password = newPassword;
+    if (wantsPasswordChange) {
+      payload.new_password = newPassword;
+      payload.confirm_password = confirmPassword;
+    }
     if (needsCurrentPassword) payload.current_password = currentPassword;
-    if (isOwner && shopName.trim() && shopName.trim() !== systemName) {
+    if (shopName.trim() && shopName.trim() !== systemName) {
       payload.shop_name = shopName.trim();
     }
 
@@ -71,10 +82,10 @@ const ProfileModal = ({ isOpen, onClose }) => {
     setSaving(false);
 
     if (result.success) {
-      await showAlert(t('profile_updated_success'));
+      await showAlert(t(wantsPasswordChange ? 'password_changed_stay_logged_in' : 'profile_updated_success'));
       onClose();
     } else {
-      setError(result.message);
+      setError(result.field === 'current_password' ? t('current_password_wrong') : result.message);
     }
   };
 
@@ -122,50 +133,41 @@ const ProfileModal = ({ isOpen, onClose }) => {
             />
           </FieldGroup>
 
-          {isOwner && (
-            <FieldGroup label={t('shop_name_label')}>
-              <input
-                type="text"
-                value={shopName}
-                onChange={(e) => setShopName(e.target.value)}
+          <FieldGroup label={t('shop_name_label')}>
+            <input
+              type="text"
+              value={shopName}
+              onChange={(e) => setShopName(e.target.value)}
+              className={inputClass}
+            />
+          </FieldGroup>
+
+          <div className="pt-3 border-t border-gray-100 dark:border-gray-800 space-y-4">
+            <p className="text-sm font-extrabold dark:text-white text-gray-800">
+              <i className="fas fa-lock me-2 text-indigo-500" />
+              {t('change_password_title')}
+            </p>
+
+            <FieldGroup label={t('current_password')} hint={t('current_password_required_hint')}>
+              <PasswordInput
+                value={currentPassword}
+                onChange={setCurrentPassword}
                 className={inputClass}
+                autoComplete="current-password"
               />
             </FieldGroup>
-          )}
 
-          <div className="pt-2 border-t border-gray-100 dark:border-gray-800 space-y-4">
             <FieldGroup label={t('new_password')} hint={t('leave_blank_to_keep_password')}>
-              <input
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className={inputClass}
-                autoComplete="new-password"
-              />
+              <PasswordInput value={newPassword} onChange={setNewPassword} className={inputClass} />
             </FieldGroup>
 
             {wantsPasswordChange && (
-              <FieldGroup label={t('confirm_new_password')}>
-                <input
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className={inputClass}
-                  autoComplete="new-password"
-                />
-              </FieldGroup>
-            )}
-
-            {needsCurrentPassword && (
-              <FieldGroup label={t('current_password')} hint={t('current_password_required_hint')}>
-                <input
-                  type="password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  className={inputClass}
-                  autoComplete="current-password"
-                />
-              </FieldGroup>
+              <>
+                <FieldGroup label={t('confirm_new_password')}>
+                  <PasswordInput value={confirmPassword} onChange={setConfirmPassword} className={inputClass} />
+                </FieldGroup>
+                <PasswordRules password={newPassword} confirm={confirmPassword} username={username} t={t} />
+              </>
             )}
           </div>
 

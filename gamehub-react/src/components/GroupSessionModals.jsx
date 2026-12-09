@@ -10,6 +10,7 @@ import {
 } from '../utils/currency';
 import { computeGroupTotals, computeSessionDisplayCost } from '../utils/groupSessions';
 import { hasPermission } from '../utils/permissions';
+import TierPicker from './TierPicker';
 
 export const AddStationToGroupModal = ({ group, onClose }) => {
   const { devices, baseCurrency, isStationActive, addStationToGroup, t } = useApp();
@@ -29,6 +30,7 @@ export const AddStationToGroupModal = ({ group, onClose }) => {
             deviceName: dev.name,
             basePrice: Number(dev.base_price || 0),
             pricingTiers: dev.pricing_tiers || [],
+            isConsole: dev.category === 'CONSOLE',
           });
         }
       }
@@ -100,39 +102,17 @@ export const AddStationToGroupModal = ({ group, onClose }) => {
                 </select>
               </div>
 
-              {effectiveStation && effectiveStation.pricingTiers.length > 0 && (
-                <div>
-                  <label className="block text-xs font-bold dark:text-gray-300 text-gray-700 mb-1.5">
-                    {t('pricing_mode')}
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTierId('')}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
-                        !selectedTierId
-                          ? 'bg-indigo-600 text-white border-indigo-600'
-                          : 'dark:bg-gray-900 bg-gray-50 dark:border-gray-700 border-gray-300 dark:text-gray-300 text-gray-700'
-                      }`}
-                    >
-                      {t('standard_rate')} ({formatCurrencyAmount(effectiveStation.basePrice, baseCurrency)})
-                    </button>
-                    {effectiveStation.pricingTiers.map((tier) => (
-                      <button
-                        key={tier.id}
-                        type="button"
-                        onClick={() => setSelectedTierId(tier.id)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
-                          selectedTierId === tier.id
-                            ? 'bg-indigo-600 text-white border-indigo-600'
-                            : 'dark:bg-gray-900 bg-gray-50 dark:border-gray-700 border-gray-300 dark:text-gray-300 text-gray-700'
-                        }`}
-                      >
-                        {tier.label} ({formatCurrencyAmount(tier.price || 0, baseCurrency)})
-                      </button>
-                    ))}
-                  </div>
-                </div>
+              {effectiveStation && (
+                <TierPicker
+                  tiers={effectiveStation.pricingTiers}
+                  basePrice={effectiveStation.basePrice}
+                  isConsole={effectiveStation.isConsole}
+                  value={selectedTierId}
+                  onChange={setSelectedTierId}
+                  baseCurrency={baseCurrency}
+                  accent="indigo"
+                  t={t}
+                />
               )}
             </>
           )}

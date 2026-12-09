@@ -9,6 +9,8 @@ import {
   roundMoney,
 } from '../utils/currency';
 import { formatDuration, formatSessionTitle } from '../utils/helpers';
+import TierPicker from './TierPicker';
+import { formatTierName } from '../utils/pricing';
 
 const QUICK_HOURS = [
   { value: 0.5, labelKey: 'extend_half_hour' },
@@ -264,6 +266,7 @@ export const TransferStationModal = ({ session, onClose }) => {
             basePrice: Number(device.base_price || 0),
             pricingStrategy: device.pricing_strategy || 'HOURLY',
             pricingTiers: device.pricing_tiers || [],
+            isConsole: device.category === 'CONSOLE',
           })),
       ),
     [devices, isStationActive, session?.stationId],
@@ -366,39 +369,17 @@ export const TransferStationModal = ({ session, onClose }) => {
                 </select>
               </div>
 
-              {(selectedOption?.pricingTiers || []).length > 0 && (
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1.5">
-                    {t('pricing_mode')}
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setTargetTierId('')}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
-                        !selectedTargetTier
-                          ? 'bg-cyan-600 text-white border-cyan-600'
-                          : 'dark:bg-gray-800 bg-gray-50 dark:border-gray-700 border-gray-200 dark:text-gray-200 text-gray-700'
-                      }`}
-                    >
-                      {t('standard_rate')} ({formatCurrencyAmount(selectedOption.basePrice, baseCurrency)})
-                    </button>
-                    {selectedOption.pricingTiers.map((tier) => (
-                      <button
-                        key={tier.id}
-                        type="button"
-                        onClick={() => setTargetTierId(tier.id)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
-                          selectedTargetTier?.id === tier.id
-                            ? 'bg-cyan-600 text-white border-cyan-600'
-                            : 'dark:bg-gray-800 bg-gray-50 dark:border-gray-700 border-gray-200 dark:text-gray-200 text-gray-700'
-                        }`}
-                      >
-                        {tier.label} ({formatCurrencyAmount(tier.price || 0, baseCurrency)})
-                      </button>
-                    ))}
-                  </div>
-                </div>
+              {selectedOption && (
+                <TierPicker
+                  tiers={selectedOption.pricingTiers}
+                  basePrice={selectedOption.basePrice}
+                  isConsole={selectedOption.isConsole}
+                  value={selectedTargetTier?.id || ''}
+                  onChange={setTargetTierId}
+                  baseCurrency={baseCurrency}
+                  accent="cyan"
+                  t={t}
+                />
               )}
 
               {rateChanges && (
@@ -475,6 +456,9 @@ export const ChangeTierModal = ({ session, onClose }) => {
   const basePrice = Number(device?.base_price || 0);
   const currentTierId = session.pricingTier?.id || '';
   const hasChange = selectedTierId !== currentTierId;
+  const newPrice = selectedTierId
+    ? tiers.find((tier) => tier.id === selectedTierId)?.price
+    : basePrice;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -516,36 +500,28 @@ export const ChangeTierModal = ({ session, onClose }) => {
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={() => setSelectedTierId('')}
-              className={`w-full flex items-center justify-between px-4 py-3 rounded-xl border text-sm font-bold transition ${
-                selectedTierId === ''
-                  ? 'border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                  : 'dark:border-gray-700 border-gray-200 dark:bg-gray-800/60 bg-gray-50 dark:text-gray-200 text-gray-700 hover:border-amber-400'
-              }`}
-            >
-              <span>{t('standard_rate')}</span>
-              <span className="font-mono">{formatCurrencyAmount(basePrice, baseCurrency)}</span>
-            </button>
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            {t('current_pricing')}: <b>{formatTierName(session.pricingTier?.label, t)}</b>
+          </p>
 
-            {tiers.map((tier) => (
-              <button
-                key={tier.id}
-                type="button"
-                onClick={() => setSelectedTierId(tier.id)}
-                className={`w-full flex items-center justify-between px-4 py-3 rounded-xl border text-sm font-bold transition ${
-                  selectedTierId === tier.id
-                    ? 'border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                    : 'dark:border-gray-700 border-gray-200 dark:bg-gray-800/60 bg-gray-50 dark:text-gray-200 text-gray-700 hover:border-amber-400'
-                }`}
-              >
-                <span>{tier.label}</span>
-                <span className="font-mono">{formatCurrencyAmount(tier.price, baseCurrency)}</span>
-              </button>
-            ))}
-          </div>
+          <TierPicker
+            tiers={tiers}
+            basePrice={basePrice}
+            isConsole={device?.category === 'CONSOLE'}
+            value={selectedTierId}
+            onChange={setSelectedTierId}
+            baseCurrency={baseCurrency}
+            accent="amber"
+            t={t}
+          />
+
+          {hasChange && newPrice !== undefined && (
+            <p className="rounded-xl p-3 border border-amber-500/40 bg-amber-500/10 text-xs font-bold text-amber-700 dark:text-amber-300">
+              {t('price_change_notice')
+                .replace('{old}', formatCurrencyAmount(Number(session.effectiveRate ?? session.pricePerHour ?? basePrice), baseCurrency))
+                .replace('{new}', formatCurrencyAmount(newPrice, baseCurrency))}
+            </p>
+          )}
 
           <div className="pt-2 flex items-center justify-end gap-2">
             <button

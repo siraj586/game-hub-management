@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { hasPermission } from '../../utils/permissions';
+import { hasPermission, isOwnerUser } from '../../utils/permissions';
 import ProfileModal from '../ProfileModal';
 
 const NAV_ITEMS = [
@@ -30,6 +30,13 @@ const AppLayout = ({
 
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
 
+  const isOwner = isOwnerUser(currentUser);
+  const avatar = (
+    <span className="w-9 h-9 sm:w-7 sm:h-7 rounded-full bg-gradient-to-tr from-rose-600 to-rose-400 flex items-center justify-center text-white text-xs font-bold">
+      {currentUser?.username?.charAt(0).toUpperCase()}
+    </span>
+  );
+
   const visibleNav = NAV_ITEMS.filter((item) => {
     if (item.perm && !hasPermission(permissions, item.perm)) return false;
     if (item.anyPerm && !item.anyPerm.some((p) => hasPermission(permissions, p)) && !permissions?.[item.flag]) {
@@ -52,30 +59,23 @@ const AppLayout = ({
           </button>
 
           <div className="flex items-center gap-2 flex-wrap">
-            {currentUser && (
+            {currentUser && (isOwner ? (
               <button
                 type="button"
                 onClick={() => setIsProfileModalOpen(true)}
-                className="hidden sm:flex items-center gap-2 px-2 py-1 rounded-lg dark:bg-gray-800 bg-gray-100 hover:ring-2 hover:ring-indigo-500/40 transition"
+                className="flex items-center gap-2 sm:px-2 sm:py-1 rounded-full sm:rounded-lg sm:dark:bg-gray-800 sm:bg-gray-100 hover:ring-2 hover:ring-indigo-500/40 transition"
                 title={t('edit_profile')}
               >
-                <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-rose-600 to-rose-400 flex items-center justify-center text-white text-xs font-bold">
-                  {currentUser.username?.charAt(0).toUpperCase()}
-                </div>
-                <span className="text-xs font-bold dark:text-gray-300 text-gray-700">{currentUser.username}</span>
-                <i className="fas fa-pen text-[10px] text-gray-400" />
+                {avatar}
+                <span className="hidden sm:inline text-xs font-bold dark:text-gray-300 text-gray-700">{currentUser.username}</span>
+                <span className="hidden sm:inline"><i className="fas fa-pen text-[10px] text-gray-400" /></span>
               </button>
-            )}
-            {currentUser && (
-              <button
-                type="button"
-                onClick={() => setIsProfileModalOpen(true)}
-                className="sm:hidden w-9 h-9 rounded-full bg-gradient-to-tr from-rose-600 to-rose-400 flex items-center justify-center text-white text-xs font-bold"
-                title={t('edit_profile')}
-              >
-                {currentUser.username?.charAt(0).toUpperCase()}
-              </button>
-            )}
+            ) : (
+              <div className="flex items-center gap-2 sm:px-2 sm:py-1 rounded-lg sm:dark:bg-gray-800 sm:bg-gray-100">
+                {avatar}
+                <span className="hidden sm:inline text-xs font-bold dark:text-gray-300 text-gray-700">{currentUser.username}</span>
+              </div>
+            ))}
             {canOpenAdminPanel && (
               <button
                 type="button"

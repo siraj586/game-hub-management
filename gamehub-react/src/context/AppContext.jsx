@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { hasAnyPermission, isOwnerUser } from '../utils/permissions';
 import {
@@ -218,6 +218,51 @@ const AppDialog = ({ dialog, onResolve, t }) => {
 
 const translations = {
   en: {
+    session_expired_relogin: "Your session ended. Please sign in again.",
+    change_password_title: "Change password",
+    current_password_wrong: "The current password is incorrect.",
+    password_changed_stay_logged_in: "Password changed. You are still signed in on this device.",
+    pw_rule_length: "At least 8 characters",
+    pw_rule_not_numeric: "Not numbers only",
+    pw_rule_not_username: "Different from the username",
+    pw_rule_match: "Both passwords match",
+    pw_not_strong_enough: "The password does not meet the rules below.",
+    password_reset_logs_user_out: "Saving signs this user out; they must log in with the new password.",
+    edit_account: "Edit account",
+    edit_own_from_profile: "Change your own name and password from My Profile (top bar).",
+    controllers_2: "1–2 pads",
+    controllers_3: "3 pads",
+    controllers_4: "4 pads",
+    tier_std_3p: "Standard · 3 pads",
+    tier_std_4p: "Standard · 4 pads",
+    tier_vip: "VIP",
+    tier_vip_3p: "VIP · 3 pads",
+    tier_vip_4p: "VIP · 4 pads",
+    tier_not_priced: "Not priced",
+    current_pricing: "Current pricing",
+    base_price_from_above: "This is the device base price field.",
+    pricing_tiers_hint_simple: "The base price is the standard rate. Enable VIP to give it its own price.",
+    new_product: "New product",
+    edit_product: "Edit product",
+    add_product: "Add product",
+    update_stock: "Update stock",
+    item_type: "Item type",
+    type_tracked: "Stock item",
+    type_tracked_hint: "Cans, snacks… quantity goes down with every sale.",
+    type_made_to_order: "Made to order",
+    type_made_to_order_hint: "Coffee, tea… sale price only, always available.",
+    quantity_available: "Quantity",
+    profit_per_unit: "Profit per unit",
+    sale_price_required: "Enter a sale price.",
+    unsaved_changes: "Unsaved changes",
+    all_changes_saved: "No changes",
+    nothing_entered_yet: "Fill in the product",
+    discard_changes: "Discard",
+    discard_changes_question: "Close without saving your changes?",
+    item_saved: "{item} saved.",
+    inventory_empty: "No products yet.",
+    min_short: "min",
+    actions_label: "Actions",
     income_today: "Income Today",
     net_profit: "Net Profit",
     live_gamers: "Live Gamers",
@@ -641,8 +686,8 @@ const translations = {
     confirm_transfer: "Confirm Transfer",
     added_cost_preview: "Added play cost",
     added_time_preview: "Added play time",
-    pricing_tiers: "Pricing Modes / Tiers (Optional)",
-    pricing_tiers_hint: "Base price is the default rate. Add extra modes like Multi (4P) or VIP.",
+    pricing_tiers: "Session prices",
+    pricing_tiers_hint: "The base price covers 1–2 controllers. Leave a cell empty if you do not offer it.",
     standard_rate: "Standard",
     pricing_mode: "Pricing Mode",
     tier_label: "Mode Name",
@@ -771,6 +816,51 @@ const translations = {
     no_made_to_order_sales: "No made-to-order sales in this period.",
   },
   ar: {
+    session_expired_relogin: "انتهت جلستك. سجّل الدخول من جديد.",
+    change_password_title: "تغيير كلمة المرور",
+    current_password_wrong: "كلمة المرور الحالية غير صحيحة.",
+    password_changed_stay_logged_in: "تم تغيير كلمة المرور، وما زلت مسجّلاً الدخول على هذا الجهاز.",
+    pw_rule_length: "8 محارف على الأقل",
+    pw_rule_not_numeric: "ليست أرقاماً فقط",
+    pw_rule_not_username: "مختلفة عن اسم المستخدم",
+    pw_rule_match: "كلمتا المرور متطابقتان",
+    pw_not_strong_enough: "كلمة المرور لا تحقق شروط القوة.",
+    password_reset_logs_user_out: "عند الحفظ يتم إخراج هذا المستخدم فوراً، وعليه الدخول بكلمة المرور الجديدة.",
+    edit_account: "تعديل الحساب",
+    edit_own_from_profile: "لتغيير اسمك وكلمة مرورك استخدم «ملفي الشخصي» في الشريط العلوي.",
+    controllers_2: "يد أو يدتان",
+    controllers_3: "3 يدات",
+    controllers_4: "4 يدات",
+    tier_std_3p: "عادي · 3 يدات",
+    tier_std_4p: "عادي · 4 يدات",
+    tier_vip: "VIP",
+    tier_vip_3p: "VIP · 3 يدات",
+    tier_vip_4p: "VIP · 4 يدات",
+    tier_not_priced: "غير مسعّر",
+    current_pricing: "التسعيرة الحالية",
+    base_price_from_above: "هذا هو السعر الأساسي للجهاز.",
+    pricing_tiers_hint_simple: "السعر الأساسي هو السعر العادي. فعّل VIP لتحديد سعر خاص به.",
+    new_product: "منتج جديد",
+    edit_product: "تعديل المنتج",
+    add_product: "إضافة منتج",
+    update_stock: "تحديث الكمية",
+    item_type: "نوع الصنف",
+    type_tracked: "صنف بمخزون",
+    type_tracked_hint: "معلّبات وسناكات… تنقص الكمية مع كل بيع.",
+    type_made_to_order: "تحضير فوري",
+    type_made_to_order_hint: "قهوة وشاي… سعر البيع فقط ومتاح دائماً.",
+    quantity_available: "الكمية",
+    profit_per_unit: "الربح في القطعة",
+    sale_price_required: "أدخل سعر البيع.",
+    unsaved_changes: "تغييرات غير محفوظة",
+    all_changes_saved: "لا توجد تغييرات",
+    nothing_entered_yet: "أدخل بيانات المنتج",
+    discard_changes: "تجاهل التغييرات",
+    discard_changes_question: "هل تريد الإغلاق دون حفظ التغييرات؟",
+    item_saved: "تم حفظ «{item}».",
+    inventory_empty: "لا توجد منتجات بعد.",
+    min_short: "الأدنى",
+    actions_label: "إجراءات",
     income_today: "إيرادات اليوم",
     net_profit: "صافي الربح",
     live_gamers: "اللاعبين الحاليين",
@@ -1187,8 +1277,8 @@ const translations = {
     confirm_transfer: "تأكيد النقل",
     added_cost_preview: "تكلفة اللعب المضافة",
     added_time_preview: "الوقت المضاف",
-    pricing_tiers: "شرائح التسعير / الأوضاع (اختياري)",
-    pricing_tiers_hint: "السعر الأساسي هو الافتراضي. أضف أوضاعاً إضافية مثل رباعي (4 يدات) أو VIP.",
+    pricing_tiers: "أسعار الجلسة",
+    pricing_tiers_hint: "السعر الأساسي ليد أو يدتين. اترك الخانة فارغة إن لم تكن متوفرة.",
     standard_rate: "عادي",
     pricing_mode: "وضع التسعير",
     tier_label: "اسم الوضع",
@@ -1352,6 +1442,10 @@ export const AppProvider = ({ children }) => {
     shop_name: '',
   });
   const [dialog, setDialog] = useState(null);
+  // True while our own password change is in flight: the server swaps the token
+  // before the new one reaches us, so a 401 in that window is expected.
+  const rotatingTokenRef = useRef(false);
+  const expireSessionRef = useRef(() => {});
 
   const applyAuthSession = async (authPayload) => {
     const token = authPayload.token;
@@ -1656,6 +1750,7 @@ export const AppProvider = ({ children }) => {
   };
 
   const updateOwnProfile = async (profileData) => {
+    rotatingTokenRef.current = Boolean(profileData.new_password);
     try {
       const res = await axios.patch('/auth/me/', profileData);
       if (res.data.token) {
@@ -1677,7 +1772,14 @@ export const AppProvider = ({ children }) => {
       }
       return { success: true };
     } catch (e) {
-      return { success: false, message: apiErrorMessage(e, 'Error updating profile') };
+      const data = e.response?.data;
+      return {
+        success: false,
+        field: data && typeof data === 'object' ? Object.keys(data)[0] : null,
+        message: apiErrorMessage(e, 'Error updating profile'),
+      };
+    } finally {
+      rotatingTokenRef.current = false;
     }
   };
 
@@ -1762,6 +1864,58 @@ export const AppProvider = ({ children }) => {
     setMonthlyExpenses([]);
     await fetchBootstrapStatus();
   };
+
+  // The token was revoked (password reset, account disabled or deleted) or expired.
+  useEffect(() => {
+    expireSessionRef.current = () => {
+      // Drop the header first so parallel failures do not run this twice.
+      delete axios.defaults.headers.common['Authorization'];
+      logout();
+      showAlert(t('session_expired_relogin'));
+    };
+  });
+
+  useEffect(() => {
+    const interceptor = axios.interceptors.response.use(
+      (response) => response,
+      (error) => {
+        const sentToken = error.config?.headers?.Authorization;
+        const url = error.config?.url || '';
+        if (
+          error.response?.status === 401
+          && sentToken
+          && sentToken === axios.defaults.headers.common['Authorization']
+          && !rotatingTokenRef.current
+          && !/\/auth\/(login|logout|bootstrap)/.test(url)
+        ) {
+          expireSessionRef.current();
+        }
+        return Promise.reject(error);
+      },
+    );
+    return () => axios.interceptors.response.eject(interceptor);
+  }, []);
+
+  // An idle screen sends no requests, so check the token regularly. This also
+  // picks up permission changes made by the owner.
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    const check = async () => {
+      try {
+        const res = await axios.get('/auth/me/');
+        const next = res.data.permissions || {};
+        setPermissions((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+      } catch {
+        // A 401 is handled by the interceptor; ignore a briefly offline server.
+      }
+    };
+    const timer = setInterval(check, 10000);
+    window.addEventListener('focus', check);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', check);
+    };
+  }, [isAuthenticated]);
 
   // Initialize bootstrap status, then restore session only if system is already set up
   useEffect(() => {
@@ -2147,43 +2301,52 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  const saveInventoryItems = async (items) => {
+  // Saves one item. For an existing item only the fields that changed are sent,
+  // so an edit never overwrites stock that moved because of a sale meanwhile.
+  const saveInventoryItem = async (item, original = null) => {
     try {
-      const categories = await fetchList('/inventory-categories/');
-      let defaultCategory = categories.find((category) => category.code === 'CAFE') || categories[0];
-      const canEditPricing = isOwnerUser(currentUser);
-      if (!defaultCategory && canEditPricing) {
-        const categoryRes = await axios.post('/inventory-categories/', { name: 'Cafe', code: 'CAFE' });
-        defaultCategory = categoryRes.data;
+      const canEditCatalog = isOwnerUser(currentUser);
+      const toPayload = (source) => {
+        const trackStock = source.trackStock !== false;
+        return {
+          name: source.name,
+          category: source.categoryId,
+          track_stock: trackStock,
+          sale_price: Number(source.price || 0),
+          cost_price: trackStock ? Number(source.cost_price || 0) : 0,
+          quantity_in_stock: trackStock ? Number(source.stock || 0) : 0,
+          minimum_stock_level: trackStock ? Number(source.minStock || 0) : 0,
+          is_active: source.isActive !== false,
+        };
+      };
+
+      const next = toPayload(item);
+      const previous = original ? toPayload(original) : null;
+      let payload = Object.fromEntries(
+        Object.entries(next).filter(([key, value]) => !previous || previous[key] !== value),
+      );
+      if (!canEditCatalog) {
+        payload = 'quantity_in_stock' in payload ? { quantity_in_stock: payload.quantity_in_stock } : {};
+      }
+      if ('sale_price' in payload) payload.sale_price_currency = baseCurrency;
+      if ('cost_price' in payload) payload.cost_price_currency = baseCurrency;
+
+      if (!original && !payload.category) {
+        const categories = await fetchList('/inventory-categories/');
+        let fallback = categories.find((category) => category.code === 'CAFE') || categories[0];
+        if (!fallback) {
+          const res = await axios.post('/inventory-categories/', { name: 'Cafe', code: 'CAFE' });
+          fallback = res.data;
+        }
+        payload.category = fallback.id;
       }
 
-      const savedItems = [];
-      for (const item of items) {
-        if (!canEditPricing && !item.id) continue;
-        const trackStock = item.trackStock !== false;
-        const resolvedCategoryId = item.categoryId || defaultCategory?.id;
-        const payload = canEditPricing
-          ? {
-              name: item.name,
-              sale_price: item.price,
-              sale_price_currency: baseCurrency,
-              cost_price: item.cost_price || 0,
-              cost_price_currency: baseCurrency,
-              quantity_in_stock: trackStock ? (item.stock ?? 0) : 0,
-              minimum_stock_level: trackStock ? (item.minStock ?? 0) : 0,
-              track_stock: trackStock,
-              is_active: item.id ? item.isActive !== false : true,
-              category: resolvedCategoryId,
-            }
-          : { quantity_in_stock: item.stock ?? 0 };
-
-        const response = item.id
-          ? await axios.patch(`/inventory-items/${item.id}/`, payload)
-          : await axios.post('/inventory-items/', payload);
-        savedItems.push(response.data);
+      if (original) {
+        if (Object.keys(payload).length === 0) return true;
+        await axios.patch(`/inventory-items/${original.id}/`, payload);
+      } else {
+        await axios.post('/inventory-items/', payload);
       }
-
-      setCafeItems(savedItems.map(item => normalizeCafeItem(item, currencySettings)));
       await fetchData();
       return true;
     } catch (e) {
@@ -2277,7 +2440,7 @@ export const AppProvider = ({ children }) => {
       addOrderToSession, removeOrderFromSession, checkAutoEnd, saveSettings,
       saveMonthlyExpenseSettings, saveMonthlyExpense, saveCurrencySettings, correctSession,
       createInventoryCategory, deleteInventoryCategory,
-      saveInventoryItems, deleteInventoryItem, isStationActive, makeDirectSale, addUser, updateUser, deleteUser, updateOwnProfile, clearAuditLogs,
+      saveInventoryItem, deleteInventoryItem, isStationActive, makeDirectSale, addUser, updateUser, deleteUser, updateOwnProfile, clearAuditLogs,
       clearAllActivity,
       fetchData,
       showAlert, showConfirm, t

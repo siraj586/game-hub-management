@@ -9,6 +9,7 @@ import {
   isComparisonCurrencyEnabled,
 } from '../utils/currency';
 import { computeBulkPrepaidPreview } from '../utils/groupSessions';
+import TierPicker from './TierPicker';
 
 const getDeviceStations = (activeDevice) => {
   if (!activeDevice) return [];
@@ -273,43 +274,16 @@ const SessionForm = () => {
         )}
       </div>
 
-      {pricingTiers.length > 0 && (
-        <div>
-          <label className="block text-sm font-medium dark:text-gray-300 text-gray-700 mb-1.5">
-            {t('pricing_mode')}
-          </label>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setSelectedTierId('')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
-                !selectedTier
-                  ? 'bg-rose-500 text-white border-rose-500 shadow-sm'
-                  : 'dark:bg-gray-700/60 bg-gray-50 dark:border-gray-600 border-gray-300 dark:text-gray-200 text-gray-700 hover:border-rose-400'
-              }`}
-            >
-              {t('standard_rate')} ({formatCurrencyAmount(activeDevice?.base_price || 0, baseCurrency)})
-            </button>
-            {pricingTiers.map((tier) => {
-              const active = selectedTier?.id === tier.id;
-              return (
-                <button
-                  key={tier.id}
-                  type="button"
-                  onClick={() => setSelectedTierId(tier.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
-                    active
-                      ? 'bg-rose-500 text-white border-rose-500 shadow-sm'
-                      : 'dark:bg-gray-700/60 bg-gray-50 dark:border-gray-600 border-gray-300 dark:text-gray-200 text-gray-700 hover:border-rose-400'
-                  }`}
-                >
-                  {tier.label} ({formatCurrencyAmount(tier.price || 0, baseCurrency)})
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      <TierPicker
+        tiers={pricingTiers}
+        basePrice={activeDevice?.base_price || 0}
+        isConsole={activeDevice?.category === 'CONSOLE'}
+        value={selectedTier?.id || ''}
+        onChange={setSelectedTierId}
+        baseCurrency={baseCurrency}
+        accent={bulkMode ? 'indigo' : 'rose'}
+        t={t}
+      />
 
       {strategy === 'HOURLY' ? (
         <div className="grid grid-cols-3 gap-3">

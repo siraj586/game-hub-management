@@ -9,6 +9,7 @@ import {
 } from '../utils/helpers';
 import { computeGroupTotals, computeSessionDisplayCost } from '../utils/groupSessions';
 import { hasAnyPermission, hasPermission } from '../utils/permissions';
+import { formatTierName } from '../utils/pricing';
 
 const getSessionTimerText = (session, now) => {
   if (session.endTime) {
@@ -216,7 +217,7 @@ const GroupSessionCard = ({
 
                   {session.pricingTier?.label && (
                     <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30">
-                      {session.pricingTier.label}
+                      {formatTierName(session.pricingTier.label, t)}
                     </span>
                   )}
 
@@ -371,7 +372,7 @@ const GroupSessionCard = ({
                         } text-[9px] opacity-70`}
                       />
                       <span>
-                        {seg.station} · {seg.pricingTier || t('standard_rate')}
+                        {seg.station} · {formatTierName(seg.pricingTier, t)}
                       </span>
                       {!seg.isCurrent && (
                         <span className="opacity-75">

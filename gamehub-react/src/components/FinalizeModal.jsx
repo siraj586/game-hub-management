@@ -9,6 +9,7 @@ import {
   isComparisonCurrencyEnabled,
 } from '../utils/currency';
 import { hasPermission } from '../utils/permissions';
+import { formatTierName } from '../utils/pricing';
 
 const FinalizeModal = ({ sessionId, onClose }) => {
   const { sessions, endSession, permissions, systemName, currentUser, showAlert, showConfirm, t, currencySettings, baseCurrency, formatBaseMoney } = useApp();
@@ -92,7 +93,7 @@ const FinalizeModal = ({ sessionId, onClose }) => {
 
             <div className="py-2 text-[11px] text-gray-800">
               <div className="receipt-item"><span>CUSTOMER:</span><span>{formatSessionCustomer(session, t)}</span></div>
-              <div className="receipt-item"><span>STATION:</span><span>{session.stationId}{session.pricingTier?.label ? ` (${session.pricingTier.label})` : ''}</span></div>
+              <div className="receipt-item"><span>STATION:</span><span>{session.stationId}{session.pricingTier?.label ? ` (${formatTierName(session.pricingTier.label, t)})` : ''}</span></div>
               <div className="receipt-item"><span>CASHIER:</span><span>{currentUser?.username || '-'}</span></div>
               <div className="receipt-item"><span>PAYMENT:</span><span>Cash</span></div>
               <div className="receipt-item"><span>TIME:</span><span>{formatDuration(elapsedMinutes)}</span></div>
@@ -107,7 +108,7 @@ const FinalizeModal = ({ sessionId, onClose }) => {
                   {session.billingSegments.map((seg, idx) => (
                     <div key={`${seg.station}-${idx}`} className="receipt-item text-[10px] text-gray-700">
                       <span>
-                        {seg.station} ({seg.pricingTier || t('standard_rate')} · {formatDuration(seg.durationMinutes)} @ {formatBaseMoney(seg.hourlyRate || 0)}/h)
+                        {seg.station} ({formatTierName(seg.pricingTier, t)} · {formatDuration(seg.durationMinutes)} @ {formatBaseMoney(seg.hourlyRate || 0)}/h)
                       </span>
                       <span>{formatBaseMoney(seg.cost || 0)}</span>
                     </div>

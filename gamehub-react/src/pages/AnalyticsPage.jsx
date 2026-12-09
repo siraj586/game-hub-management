@@ -22,6 +22,7 @@ import {
 } from '../utils/currency';
 import StatCard from '../components/StatCard';
 import HarvestDayModal from '../components/HarvestDayModal';
+import { formatTierName } from '../utils/pricing';
 
 const shiftIsoDate = (isoDate, deltaDays) => {
   const [y, m, d] = (isoDate || new Date().toISOString().slice(0, 10)).split('-').map(Number);
@@ -870,7 +871,7 @@ ${t('net_profit')}: ${fmtRep(report.net_profit)}`,
                                             {' · '}
                                             {seg.deviceName || seg.deviceType}
                                             {' ('}
-                                            {seg.pricingTier || t('standard_rate')}
+                                            {formatTierName(seg.pricingTier, t)}
                                             {') · '}
                                             {formatDuration(seg.durationMinutes)}
                                             {' @ '}
