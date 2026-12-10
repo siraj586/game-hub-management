@@ -75,11 +75,11 @@ const SessionForm = () => {
   const bulkPrepaidPreview =
     bulkMode && sessionType === 'PRE' && prepaidBaseAmount !== null && validBulkStations.length > 0
       ? computeBulkPrepaidPreview({
-          amount: prepaidBaseAmount,
-          stationCount: validBulkStations.length,
-          hourlyRate: pricePerHour,
-          splitMode: prepaidSplitMode,
-        })
+        amount: prepaidBaseAmount,
+        stationCount: validBulkStations.length,
+        hourlyRate: pricePerHour,
+        splitMode: prepaidSplitMode,
+      })
       : null;
 
   if (devices.length === 0) {
@@ -154,11 +154,10 @@ const SessionForm = () => {
         <button
           type="button"
           onClick={() => setBulkMode(false)}
-          className={`py-2 rounded-lg text-xs font-extrabold transition flex items-center justify-center gap-1.5 ${
-            !bulkMode
-              ? 'bg-white dark:bg-gray-700 text-rose-500 shadow-sm'
-              : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
-          }`}
+          className={`py-2 rounded-lg text-xs font-extrabold transition flex items-center justify-center gap-1.5 ${!bulkMode
+            ? 'bg-white dark:bg-gray-700 text-rose-500 shadow-sm'
+            : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+            }`}
         >
           <i className="fas fa-play" />
           {t('single_session_mode')}
@@ -166,11 +165,10 @@ const SessionForm = () => {
         <button
           type="button"
           onClick={() => setBulkMode(true)}
-          className={`py-2 rounded-lg text-xs font-extrabold transition flex items-center justify-center gap-1.5 ${
-            bulkMode
-              ? 'bg-white dark:bg-gray-700 text-indigo-500 shadow-sm'
-              : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
-          }`}
+          className={`py-2 rounded-lg text-xs font-extrabold transition flex items-center justify-center gap-1.5 ${bulkMode
+            ? 'bg-white dark:bg-gray-700 text-indigo-500 shadow-sm'
+            : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+            }`}
         >
           <i className="fas fa-layer-group" />
           {t('bulk_session_mode')}
@@ -257,13 +255,12 @@ const SessionForm = () => {
                     type="button"
                     disabled={disabled}
                     onClick={() => toggleBulkStation(st.code)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold border transition ${
-                      disabled
-                        ? 'opacity-40 cursor-not-allowed dark:bg-gray-800 bg-gray-100 dark:border-gray-700 border-gray-200 dark:text-gray-500 text-gray-400 line-through'
-                        : selected
-                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                          : 'dark:bg-gray-700/60 bg-white dark:border-gray-600 border-gray-300 dark:text-gray-200 text-gray-700 hover:border-indigo-400'
-                    }`}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold border transition ${disabled
+                      ? 'opacity-40 cursor-not-allowed dark:bg-gray-800 bg-gray-100 dark:border-gray-700 border-gray-200 dark:text-gray-500 text-gray-400 line-through'
+                      : selected
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                        : 'dark:bg-gray-700/60 bg-white dark:border-gray-600 border-gray-300 dark:text-gray-200 text-gray-700 hover:border-indigo-400'
+                      }`}
                   >
                     {st.code}
                   </button>
@@ -286,10 +283,11 @@ const SessionForm = () => {
       />
 
       {strategy === 'HOURLY' ? (
-        <div className="grid grid-cols-3 gap-3">
-          <div>
-            <label className="block text-sm font-medium dark:text-gray-300 text-gray-700">{t('type')}</label>
-            <select
+        <div className="grid grid-cols-2 gap-3">
+          <div className='col-span-2'>
+            <label className="block text-sm font-medium dark:text-gray-300 text-gray-700 whitespace-nowrap">
+              {t('price_hr')} <span dir="ltr">({baseCurrency})</span>
+            </label>            <select
               value={sessionType}
               onChange={e => setSessionType(e.target.value)}
               className="mt-1 w-full px-3 py-2 rounded-xl border focus:ring-rose-500 dark:bg-gray-700 bg-white dark:border-gray-600 border-gray-300 dark:text-white"
@@ -333,22 +331,20 @@ const SessionForm = () => {
                   <button
                     type="button"
                     onClick={() => setPrepaidSplitMode('total')}
-                    className={`px-2 py-0.5 transition ${
-                      prepaidSplitMode === 'total'
-                        ? 'bg-indigo-600 text-white'
-                        : 'dark:bg-gray-800 bg-gray-100 dark:text-gray-300 text-gray-600'
-                    }`}
+                    className={`px-2 py-0.5 transition ${prepaidSplitMode === 'total'
+                      ? 'bg-indigo-600 text-white'
+                      : 'dark:bg-gray-800 bg-gray-100 dark:text-gray-300 text-gray-600'
+                      }`}
                   >
                     {t('prepaid_split_total')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setPrepaidSplitMode('per_station')}
-                    className={`px-2 py-0.5 transition ${
-                      prepaidSplitMode === 'per_station'
-                        ? 'bg-indigo-600 text-white'
-                        : 'dark:bg-gray-800 bg-gray-100 dark:text-gray-300 text-gray-600'
-                    }`}
+                    className={`px-2 py-0.5 transition ${prepaidSplitMode === 'per_station'
+                      ? 'bg-indigo-600 text-white'
+                      : 'dark:bg-gray-800 bg-gray-100 dark:text-gray-300 text-gray-600'
+                      }`}
                   >
                     {t('prepaid_split_per_station')}
                   </button>
@@ -406,11 +402,10 @@ const SessionForm = () => {
       <button
         type="submit"
         disabled={!canStartSession || (bulkMode && validBulkStations.length === 0)}
-        className={`w-full py-3 rounded-xl text-white font-bold flex items-center justify-center gap-2 hover:shadow-lg transition transform active:scale-95 disabled:opacity-50 ${
-          bulkMode
-            ? 'bg-gradient-to-r from-indigo-600 to-indigo-500'
-            : 'bg-gradient-to-r from-rose-600 to-rose-500'
-        }`}
+        className={`w-full py-3 rounded-xl text-white font-bold flex items-center justify-center gap-2 hover:shadow-lg transition transform active:scale-95 disabled:opacity-50 ${bulkMode
+          ? 'bg-gradient-to-r from-indigo-600 to-indigo-500'
+          : 'bg-gradient-to-r from-rose-600 to-rose-500'
+          }`}
       >
         <i className={`fas ${bulkMode ? 'fa-layer-group' : 'fa-bolt'}`}></i>{' '}
         {bulkMode

@@ -46,9 +46,13 @@ class InventoryItemViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
     def get_queryset(self):
         queryset = super().get_queryset()
         include_inactive = self.request.query_params.get("include_inactive")
-        if include_inactive == "true" and IsOwner().has_permission(self.request, self):
+        is_owner = IsOwner().has_permission(self.request, self)
+        # The owner must be able to open a deactivated item to bring it back.
+        if is_owner and (include_inactive == "true" or self.action != "list"):
             return queryset
         return queryset.filter(is_active=True)
+
+    
 
     def perform_update(self, serializer):
         old_obj = self.get_object()
