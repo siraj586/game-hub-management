@@ -20,13 +20,16 @@ KIND_AUTO = "auto"
 KIND_MANUAL = "manual"
 KIND_PRE_RESTORE = "pre-restore"
 SYNC_FLAG_KEY = "backup_sync_folder"
+SCHEDULE_FLAG_KEY = "auto_backup_schedule"
 
 _NAME_PATTERN = re.compile(r"^gamehub-(\d{8}-\d{6})-(auto|manual|pre-restore)\.sqlite3$")
 _REQUIRED_TABLES = {"api_session", "api_sale", "api_user", "api_dailyreport"}
-_CHECK_INTERVAL_SECONDS = 600
+_CHECK_INTERVAL_SECONDS = 60
 
 _check_lock = threading.Lock()
 _last_check = None
+_scheduler_started = False
+_scheduler_lock = threading.Lock()
 
 
 class BackupError(Exception):
@@ -321,17 +324,97 @@ def prune_auto_backups():
         (backup_dir() / item["name"]).unlink(missing_ok=True)
 
 
-def run_daily_backup_if_due():
-    """Make one automatic backup per calendar day, checking at most every 10 minutes."""
+def get_backup_schedule():
+    """Return the owner's configured daily auto-backup schedule (default 00:00)."""
+    from api.models import FeatureFlag
+
+    flag = FeatureFlag.objects.filter(key=SCHEDULE_FLAG_KEY).first()
+    if not flag:
+        return {"enabled": True, "hour": 0, "minute": 0, "time": "00:00"}
+    cfg = flag.config if isinstance(flag.config, dict) else {}
+    try:
+        hour = int(cfg.get("hour", 0))
+    except (TypeError, ValueError):
+        hour = 0
+    try:
+        minute = int(cfg.get("minute", 0))
+    except (TypeError, ValueError):
+        minute = 0
+    hour = max(0, min(23, hour))
+    minute = max(0, min(59, minute))
+    return {
+        "enabled": bool(flag.enabled),
+        "hour": hour,
+        "minute": minute,
+        "time": f"{hour:02d}:{minute:02d}",
+    }
+
+
+def set_backup_schedule(enabled=None, hour=None, minute=None, time_str=None):
+    """Validate and save the owner's daily auto-backup schedule."""
+    from api.models import FeatureFlag
+
+    current = get_backup_schedule()
+    next_enabled = current["enabled"] if enabled is None else bool(enabled)
+    next_hour = current["hour"]
+    next_minute = current["minute"]
+
+    if time_str is not None and str(time_str).strip():
+        parts = str(time_str).strip().split(":")
+        if len(parts) != 2:
+            raise BackupError("Time must be in HH:MM format.")
+        try:
+            next_hour = int(parts[0])
+            next_minute = int(parts[1])
+        except ValueError as exc:
+            raise BackupError("Time must be in HH:MM format.") from exc
+    else:
+        if hour is not None:
+            try:
+                next_hour = int(hour)
+            except (TypeError, ValueError) as exc:
+                raise BackupError("Hour must be an integer between 0 and 23.") from exc
+        if minute is not None:
+            try:
+                next_minute = int(minute)
+            except (TypeError, ValueError) as exc:
+                raise BackupError("Minute must be an integer between 0 and 59.") from exc
+
+    if not (0 <= next_hour <= 23):
+        raise BackupError("Hour must be between 0 and 23.")
+    if not (0 <= next_minute <= 59):
+        raise BackupError("Minute must be between 0 and 59.")
+
+    FeatureFlag.objects.update_or_create(
+        key=SCHEDULE_FLAG_KEY,
+        defaults={
+            "enabled": next_enabled,
+            "config": {"hour": next_hour, "minute": next_minute},
+        },
+    )
+    return get_backup_schedule()
+
+
+def run_daily_backup_if_due(force_check=False):
+    """Make one automatic backup per calendar day once the owner's scheduled time is reached."""
     global _last_check
     if not _check_lock.acquire(blocking=False):
-        return
+        return False
     try:
         current = time.monotonic()
-        if _last_check is not None and current - _last_check < _CHECK_INTERVAL_SECONDS:
-            return
+        if not force_check and _last_check is not None and current - _last_check < _CHECK_INTERVAL_SECONDS:
+            return False
         _last_check = current
-        today = timezone.localdate().isoformat()
+
+        schedule = get_backup_schedule()
+        if not schedule["enabled"]:
+            return False
+
+        now_local = timezone.localtime()
+        if (now_local.hour, now_local.minute) < (schedule["hour"], schedule["minute"]):
+            return False
+
+        today = now_local.date().isoformat()
         already_done = any(
             item["kind"] == KIND_AUTO and item["created_at"].startswith(today)
             for item in list_backups()
@@ -339,8 +422,33 @@ def run_daily_backup_if_due():
         if not already_done:
             create_backup(KIND_AUTO)
             prune_auto_backups()
+            return True
+        return False
     except Exception:
         # A failed backup must never break the request that triggered it.
         logger.exception("Automatic database backup failed")
+        return False
     finally:
         _check_lock.release()
+
+
+def start_auto_backup_scheduler():
+    """Start a lightweight background thread that checks the backup schedule every minute."""
+    global _scheduler_started
+    if getattr(settings, "RUNNING_TESTS", False):
+        return
+    with _scheduler_lock:
+        if _scheduler_started:
+            return
+        _scheduler_started = True
+
+    def _loop():
+        while True:
+            time.sleep(_CHECK_INTERVAL_SECONDS)
+            try:
+                run_daily_backup_if_due(force_check=True)
+            except Exception:
+                logger.exception("Scheduled auto-backup loop error")
+
+    thread = threading.Thread(target=_loop, name="gamehub-auto-backup", daemon=True)
+    thread.start()

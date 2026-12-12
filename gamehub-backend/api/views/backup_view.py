@@ -8,10 +8,12 @@ from api.backups import (
     auto_detect_and_enable_sync_folder,
     backup_dir,
     create_backup,
+    get_backup_schedule,
     get_sync_folder_config,
     list_backups,
     resolve_backup,
     restore_backup,
+    set_backup_schedule,
     set_sync_folder_path,
     sync_backup_to_folder,
 )
@@ -39,6 +41,7 @@ class BackupListView(APIView):
                 "directory": str(backup_dir()),
                 "backups": list_backups(),
                 "sync_folder": get_sync_folder_config(),
+                "schedule": get_backup_schedule(),
             }
         )
 
@@ -49,6 +52,31 @@ class BackupListView(APIView):
             {"name": path.name, "sync_folder": get_sync_folder_config()},
             status=status.HTTP_201_CREATED,
         )
+
+
+class BackupScheduleView(APIView):
+    permission_classes = [IsOwner]
+
+    def get(self, request):
+        return Response({"schedule": get_backup_schedule()})
+
+    def patch(self, request):
+        try:
+            schedule = set_backup_schedule(
+                enabled=request.data.get("enabled"),
+                hour=request.data.get("hour"),
+                minute=request.data.get("minute"),
+                time_str=request.data.get("time"),
+            )
+        except BackupError as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        status_label = f"enabled at {schedule['time']}" if schedule["enabled"] else "disabled"
+        _audit_backup(
+            request.user,
+            f"Updated automatic backup schedule ({status_label}).",
+            "auto_backup_schedule",
+        )
+        return Response({"schedule": schedule})
 
 
 class BackupSyncFolderView(APIView):

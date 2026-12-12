@@ -284,10 +284,11 @@ const SessionForm = () => {
 
       {strategy === 'HOURLY' ? (
         <div className="grid grid-cols-2 gap-3">
-          <div className='col-span-2'>
-            <label className="block text-sm font-medium dark:text-gray-300 text-gray-700 whitespace-nowrap">
-              {t('price_hr')} <span dir="ltr">({baseCurrency})</span>
-            </label>            <select
+          <div className="col-span-2">
+            <label className="block text-sm font-medium dark:text-gray-300 text-gray-700">
+              {t('type')}
+            </label>
+            <select
               value={sessionType}
               onChange={e => setSessionType(e.target.value)}
               className="mt-1 w-full px-3 py-2 rounded-xl border focus:ring-rose-500 dark:bg-gray-700 bg-white dark:border-gray-600 border-gray-300 dark:text-white"
@@ -297,8 +298,8 @@ const SessionForm = () => {
             </select>
           </div>
           <div>
-            <label className="block text-sm font-medium dark:text-gray-300 text-gray-700">
-              {t('price_hr')} ({baseCurrency})
+            <label className="block text-sm font-medium dark:text-gray-300 text-gray-700 whitespace-nowrap">
+              {t('price_hr')} <span dir="ltr">({baseCurrency})</span>
             </label>
             <input
               type="number"
@@ -321,7 +322,7 @@ const SessionForm = () => {
               className={`mt-1 w-full px-4 py-2 rounded-xl border focus:ring-rose-500 dark:bg-gray-700 bg-gray-50 dark:border-gray-600 border-gray-300 dark:text-white transition-opacity ${sessionType === 'POST' ? 'opacity-50 cursor-not-allowed' : ''}`}
             />
           </div>
-          <div className="col-span-3">
+          <div className="col-span-2">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <label className="block text-sm font-medium dark:text-gray-300 text-gray-700">
                 Prepaid Amount ({baseCurrency})

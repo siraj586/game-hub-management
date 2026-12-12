@@ -20,6 +20,33 @@ const expenseCategories = [
   ['other', 'expense_other', 'fa-ellipsis'],
 ];
 
+const DEVICE_CATEGORY_GROUPS = [
+  {
+    id: 'PC',
+    icon: 'fa-desktop',
+    badgeClass: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800/60',
+    headerClass: 'bg-blue-50/70 dark:bg-blue-950/30 border-blue-200/80 dark:border-blue-900/50',
+  },
+  {
+    id: 'CONSOLE',
+    icon: 'fa-gamepad',
+    badgeClass: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800/60',
+    headerClass: 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200/80 dark:border-rose-900/50',
+  },
+  {
+    id: 'TABLE',
+    icon: 'fa-bowling-ball',
+    badgeClass: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60',
+    headerClass: 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200/80 dark:border-emerald-900/50',
+  },
+  {
+    id: 'OTHER',
+    icon: 'fa-cube',
+    badgeClass: 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700',
+    headerClass: 'bg-gray-50 dark:bg-gray-800/60 border-gray-200 dark:border-gray-700',
+  },
+];
+
 const deviceSnapshot = (deviceList) =>
   deviceList.map(device => ({
     id: (device.id || '').trim(),
@@ -153,7 +180,8 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
     if (expandedDevice === index) setExpandedDevice(null);
   };
 
-  const addDevice = () => {
+  const addDevice = (defaultCategory = 'OTHER') => {
+    const resolvedCategory = typeof defaultCategory === 'string' ? defaultCategory : 'OTHER';
     let newId = 'NEW';
     let counter = 1;
     while (tempDevices.some(d => d.id.toUpperCase() === newId)) {
@@ -169,7 +197,7 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
     const newIndex = tempDevices.length;
     setTempDevices(prev => [
       ...prev,
-      { id: newId, name: t('new_device'), prefix: newPrefix, count: 1, stations: [], pricing_strategy: 'HOURLY', base_price: baseCurrency === SYP_CURRENCY ? 25000 : 5.00, color: '', category: 'OTHER', pricing_tiers: [] },
+      { id: newId, name: t('new_device'), prefix: newPrefix, count: 1, stations: [], pricing_strategy: 'HOURLY', base_price: baseCurrency === SYP_CURRENCY ? 25000 : 5.00, color: '', category: resolvedCategory, pricing_tiers: [] },
     ]);
     setExpandedDevice(newIndex);
   };
@@ -489,18 +517,60 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
                       </div>
                     )}
 
-                    <div className="space-y-3">
-                      {tempDevices.map((d, index) => {
-                        const isExpanded = expandedDevice === index;
-                        const stationCount = (d.stations || []).length;
-                        const stoppedCount = (d.stations || []).filter(s => s.status === 'STOPPED').length;
-                        const strategyIcon = d.pricing_strategy === 'HOURLY' ? 'fa-clock' : d.pricing_strategy === 'FIXED' ? 'fa-tag' : 'fa-gamepad';
-
+                    <div className="space-y-5">
+                      {DEVICE_CATEGORY_GROUPS.map((group) => {
+                        const groupItems = tempDevices
+                          .map((device, index) => ({ device, index }))
+                          .filter(({ device }) => (device.category || 'OTHER') === group.id);
+                        if (groupItems.length === 0) return null;
+                        const groupStationsTotal = groupItems.reduce(
+                          (sum, { device }) => sum + Number(device.count || 0),
+                          0,
+                        );
                         return (
                           <div
-                            key={index}
-                            className="rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden bg-white dark:bg-gray-800 transition-all"
+                            key={group.id}
+                            className="rounded-2xl border border-gray-200 dark:border-gray-700/80 overflow-hidden bg-gray-50/40 dark:bg-gray-900/30"
                           >
+                            {/* Category Group Header */}
+                            <div className={`px-4 py-3 border-b flex items-center justify-between gap-3 flex-wrap ${group.headerClass}`}>
+                              <div className="flex items-center gap-2.5">
+                                <span className={`w-8 h-8 rounded-lg border flex items-center justify-center text-sm ${group.badgeClass}`}>
+                                  <i className={`fas ${group.icon}`} />
+                                </span>
+                                <div>
+                                  <h4 className="font-extrabold text-sm dark:text-white text-gray-800 leading-tight">
+                                    {t(`cat_${group.id}`)}
+                                  </h4>
+                                  <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                                    {groupItems.length} {t('device_types')} · {groupStationsTotal} {t('stations')}
+                                  </p>
+                                </div>
+                              </div>
+                              {canFullConfig && (
+                                <button
+                                  type="button"
+                                  onClick={() => addDevice(group.id)}
+                                  className="px-2.5 py-1.5 rounded-lg text-xs font-bold border bg-white/80 dark:bg-gray-800/80 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:border-indigo-400 hover:text-indigo-500 transition flex items-center gap-1.5"
+                                >
+                                  <i className="fas fa-plus text-[10px]" />
+                                  {t('add_device')}
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="p-3 space-y-2.5">
+                              {groupItems.map(({ device: d, index }) => {
+                                const isExpanded = expandedDevice === index;
+                                const stationCount = (d.stations || []).length;
+                                const stoppedCount = (d.stations || []).filter(s => s.status === 'STOPPED').length;
+                                const strategyIcon = d.pricing_strategy === 'HOURLY' ? 'fa-clock' : d.pricing_strategy === 'FIXED' ? 'fa-tag' : 'fa-gamepad';
+
+                                return (
+                                  <div
+                                    key={index}
+                                    className="rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden bg-white dark:bg-gray-800 transition-all"
+                                  >
                             {/* Card Header — click to expand */}
                             <button
                               type="button"
@@ -745,6 +815,10 @@ const SettingsModal = ({ isOpen, onClose, embedded = false }) => {
                                 )}
                               </div>
                             )}
+                          </div>
+                                );
+                              })}
+                            </div>
                           </div>
                         );
                       })}

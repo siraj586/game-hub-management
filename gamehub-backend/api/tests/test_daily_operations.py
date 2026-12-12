@@ -42,12 +42,12 @@ class BusinessDayTests(SessionFixtureMixin, BaseAPITestCase):
     def local(self, day, hour, minute=0):
         return timezone.make_aware(datetime.combine(day, time(hour, minute)))
 
-    def test_session_after_midnight_counts_for_previous_day(self):
+    def test_midnight_boundary_splits_calendar_days_automatically(self):
         self.authenticate("owner")
         unit = self.make_unit()
         day = business_today() - timedelta(days=3)
-        self.make_ended(unit, self.local(day + timedelta(days=1), 1, 30))
-        self.make_ended(unit, self.local(day + timedelta(days=1), 5), cost="3.00")
+        self.make_ended(unit, self.local(day, 23, 30), cost="7.00")
+        self.make_ended(unit, self.local(day + timedelta(days=1), 0, 30), cost="3.00")
 
         response = self.client.get(
             "/api/analytics/",
@@ -55,8 +55,25 @@ class BusinessDayTests(SessionFixtureMixin, BaseAPITestCase):
         )
 
         breakdown = {row["date"]: row["totalRevenue"] for row in response.data["dailyBreakdown"]}
+        self.assertEqual(BusinessDaySettings.get_solo().start_hour, 0)
         self.assertEqual(breakdown[day.isoformat()], 7.0)
         self.assertEqual(breakdown[(day + timedelta(days=1)).isoformat()], 3.0)
+
+    def test_auto_daily_reports_generate_for_past_days_without_manual_harvest(self):
+        self.authenticate("owner")
+        unit = self.make_unit()
+        past_day = business_today() - timedelta(days=2)
+        self.make_ended(unit, self.local(past_day, 15, 0), cost="12.50")
+        self.make_ended(unit, timezone.now(), cost="4.00")  # Today should NOT be auto-closed yet
+
+        response = self.client.get("/api/daily-reports/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        rows = response.data["results"] if isinstance(response.data, dict) else response.data
+        by_date = {row["date"]: row for row in rows}
+        self.assertIn(past_day.isoformat(), by_date)
+        self.assertNotIn(business_today().isoformat(), by_date)
+        self.assertEqual(by_date[past_day.isoformat()]["total_revenue"], "12.50")
+        self.assertEqual(by_date[past_day.isoformat()]["closed_by"], "auto")
 
     def test_bounds_and_date_agree_at_the_boundary(self):
         day = business_today() - timedelta(days=1)
@@ -339,3 +356,61 @@ class BackupTests(SessionFixtureMixin, APITransactionTestCase):
             create_resp = self.client.post(self.url)
             self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
             self.assertTrue((synced_dir / create_resp.data["name"]).is_file())
+
+    def test_owner_can_configure_auto_backup_schedule_and_respects_time(self):
+        from unittest.mock import patch
+        from api.backups import run_daily_backup_if_due
+
+        # Default schedule is enabled at 00:00
+        get_resp = self.client.get(self.url)
+        self.assertEqual(get_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(get_resp.data["schedule"], {"enabled": True, "hour": 0, "minute": 0, "time": "00:00"})
+
+        # Invalid hour/minute rejected
+        self.assertEqual(
+            self.client.patch(f"{self.url}schedule/", {"hour": 24, "minute": 0}, format="json").status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(
+            self.client.patch(f"{self.url}schedule/", {"hour": 22, "minute": 60}, format="json").status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # Owner sets auto backup to 23:30
+        patch_resp = self.client.patch(
+            f"{self.url}schedule/",
+            {"enabled": True, "hour": 23, "minute": 30},
+            format="json",
+        )
+        self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_resp.data["schedule"]["time"], "23:30")
+
+        # Before 23:30 -> does NOT create an auto backup
+        before_dt = timezone.make_aware(datetime(2026, 12, 12, 22, 0))
+        with patch("api.backups.timezone.localtime", return_value=before_dt):
+            self.assertFalse(run_daily_backup_if_due(force_check=True))
+        self.assertEqual(len(self.client.get(self.url).data["backups"]), 0)
+
+        # At/after 23:30 -> creates one auto backup (and does not duplicate on second run)
+        after_dt = timezone.make_aware(datetime(2026, 12, 12, 23, 35))
+        with patch("api.backups.timezone.localtime", return_value=after_dt):
+            self.assertTrue(run_daily_backup_if_due(force_check=True))
+            self.assertFalse(run_daily_backup_if_due(force_check=True))
+        backups = self.client.get(self.url).data["backups"]
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0]["kind"], "auto")
+
+        # Disabled schedule skips backup even after time
+        self.client.patch(f"{self.url}schedule/", {"enabled": False}, format="json")
+        next_day_dt = timezone.make_aware(datetime(2026, 12, 13, 23, 45))
+        with patch("api.backups.timezone.localtime", return_value=next_day_dt):
+            self.assertFalse(run_daily_backup_if_due(force_check=True))
+
+        # Staff cannot change backup schedule
+        staff = User.objects.create_user(username="staff2", password="password", role=User.ROLE_STAFF)
+        staff_token = Token.objects.create(user=staff)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {staff_token.key}")
+        self.assertEqual(
+            self.client.patch(f"{self.url}schedule/", {"hour": 1}, format="json").status_code,
+            status.HTTP_403_FORBIDDEN,
+        )

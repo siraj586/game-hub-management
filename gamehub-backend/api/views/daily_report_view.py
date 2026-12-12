@@ -12,7 +12,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
-from api.business_day import business_today, day_bounds
+from api.business_day import business_date_of, business_today, day_bounds, get_start_hour
 from api.currency import get_base_currency
 from api.models.core_model import DailyReport
 from api.models.gaming_model import Session
@@ -172,6 +172,63 @@ def _figures_changed(report, figures):
     return any(getattr(report, field) != figures[field] for field in FIGURE_FIELDS)
 
 
+def sync_past_daily_reports():
+    """Ensure every completed past day (< today) with activity has an up-to-date DailyReport."""
+    start_hour = get_start_hour()
+    today = business_today(start_hour)
+    today_start, _ = day_bounds(today, start_hour=start_hour)
+
+    past_dates = set()
+    for end_ts in Session.objects.filter(
+        end_time__isnull=False, end_time__lt=today_start
+    ).values_list("end_time", flat=True):
+        day = business_date_of(end_ts, start_hour)
+        if day < today:
+            past_dates.add(day)
+
+    for sale_ts in Sale.objects.filter(timestamp__lt=today_start).values_list(
+        "timestamp", flat=True
+    ):
+        day = business_date_of(sale_ts, start_hour)
+        if day < today:
+            past_dates.add(day)
+
+    if not past_dates:
+        return
+
+    existing_by_date = {
+        report.date: report
+        for report in DailyReport.objects.filter(date__in=past_dates)
+    }
+    base_currency = get_base_currency()
+
+    for target_date in sorted(past_dates):
+        figures = _day_figures(target_date)
+        report = existing_by_date.get(target_date)
+        if report is None:
+            DailyReport.objects.create(
+                date=target_date,
+                active_sessions_at_close=0,
+                metadata={
+                    "auto_closed": True,
+                    "locked_at": now().isoformat(),
+                    "closed_by": "auto",
+                    "base_currency": base_currency,
+                },
+                **figures,
+            )
+        elif (report.metadata or {}).get("auto_closed") and _figures_changed(
+            report, figures
+        ):
+            for field, value in figures.items():
+                setattr(report, field, value)
+            meta = dict(report.metadata or {})
+            meta["locked_at"] = now().isoformat()
+            meta.setdefault("base_currency", base_currency)
+            report.metadata = meta
+            report.save(update_fields=[*FIGURE_FIELDS, "metadata"])
+
+
 class DailyReportViewSet(PermissionByActionMixin, viewsets.ReadOnlyModelViewSet):
     serializer_class = DailyReportSerializer
     queryset = DailyReport.objects.all().order_by("-date")
@@ -193,6 +250,10 @@ class DailyReportViewSet(PermissionByActionMixin, viewsets.ReadOnlyModelViewSet)
                     raise ValidationError({param: "Use YYYY-MM-DD format."})
                 queryset = queryset.filter(**{lookup: parsed})
         return queryset
+
+    def list(self, request, *args, **kwargs):
+        sync_past_daily_reports()
+        return super().list(request, *args, **kwargs)
 
     @action(detail=False, methods=["get"])
     def preview(self, request):
@@ -282,6 +343,7 @@ class DailyReportViewSet(PermissionByActionMixin, viewsets.ReadOnlyModelViewSet)
 
     @action(detail=False, methods=["get"])
     def export(self, request):
+        sync_past_daily_reports()
         arabic = request.query_params.get("lang") == "ar"
         base_currency = get_base_currency()
         base_ar = "ل.س" if base_currency == "SYP" else "دولار"

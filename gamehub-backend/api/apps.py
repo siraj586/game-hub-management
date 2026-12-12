@@ -1,3 +1,6 @@
+import os
+import sys
+
 from django.apps import AppConfig
 from django.db.backends.signals import connection_created
 
@@ -17,6 +20,26 @@ def _configure_sqlite_connection(sender, connection, **kwargs):
         cursor.execute("PRAGMA foreign_keys=ON;")
 
 
+def _is_serving_process():
+    """Return True only in an actual serving process (not manage.py test/migrate/shell)."""
+    argv = [arg.lower() for arg in sys.argv]
+    management_cmds = {
+        "test",
+        "migrate",
+        "makemigrations",
+        "collectstatic",
+        "shell",
+        "check",
+        "createsuperuser",
+        "changepassword",
+    }
+    if any(cmd in argv for cmd in management_cmds):
+        return False
+    if "runserver" in argv and os.environ.get("RUN_MAIN") != "true":
+        return False
+    return True
+
+
 class ApiConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
     name = "api"
@@ -26,3 +49,7 @@ class ApiConfig(AppConfig):
             _configure_sqlite_connection,
             dispatch_uid="gamehub_configure_sqlite_wal",
         )
+        if _is_serving_process():
+            from api.backups import start_auto_backup_scheduler
+
+            start_auto_backup_scheduler()

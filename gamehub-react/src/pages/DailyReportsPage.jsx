@@ -35,6 +35,12 @@ const DailyReportsPage = () => {
     formatCurrencyAmount(value, report?.base_currency || baseCurrency);
   const secondaryCode = getComparisonCurrency(currencySettings);
   const fmtSecondary = (value) => formatCurrencyAmount(value, secondaryCode);
+  const formatClosedBy = (report) => {
+    if (!report?.closed_by || report.closed_by === 'auto' || report.metadata?.auto_closed) {
+      return t('auto_closed_label');
+    }
+    return report.closed_by;
+  };
   const rangeParams = useCallback(
     () => ({ ...(start && { start }), ...(end && { end }) }),
     [start, end],
@@ -80,22 +86,17 @@ const DailyReportsPage = () => {
       return;
     }
     const headers = [
-      t('report_date'), t('total_revenue'), t('inventory_cost'), t('net_profit'),
-      t('expected_cash'), t('counted_cash'), t('cash_difference'), t('closed_by'),
+      t('report_date'), t('revenue_sessions'), t('revenue_sales'),
+      t('total_revenue'), t('inventory_cost'), t('net_profit'), t('closed_by'),
     ];
     const rows = reports.map((report) => [
       report.date,
+      fmtReport(report, report.revenue_sessions),
+      fmtReport(report, report.revenue_standalone),
       fmtReport(report, report.total_revenue),
       fmtReport(report, report.total_cost),
       fmtReport(report, report.net_profit),
-      fmtReport(report, report.expected_base ?? report.actual_usd_received),
-      (report.counted_base ?? report.counted_usd) === null
-        ? '—'
-        : fmtReport(report, report.counted_base ?? report.counted_usd),
-      (report.base_variance ?? report.usd_variance) === null
-        ? '—'
-        : fmtReport(report, report.base_variance ?? report.usd_variance),
-      report.closed_by || '—',
+      formatClosedBy(report),
     ]);
     const cells = (values, tag) =>
       values.map((value) => `<${tag}>${escapeHtml(String(value))}</${tag}>`).join('');
@@ -171,7 +172,7 @@ const DailyReportsPage = () => {
           <table className="min-w-full text-sm">
             <thead className="dark:bg-gray-900/80 bg-gray-100 dark:text-gray-300 text-gray-700">
               <tr>
-                {['report_date', 'total_revenue', 'inventory_cost', 'net_profit', 'expected_cash', 'counted_cash', 'cash_difference', 'closed_by'].map((key) => (
+                {['report_date', 'revenue_sessions', 'revenue_sales', 'total_revenue', 'inventory_cost', 'net_profit', 'closed_by'].map((key) => (
                   <th key={key} className="px-4 py-3 text-start">{t(key)}</th>
                 ))}
               </tr>
@@ -179,12 +180,13 @@ const DailyReportsPage = () => {
             <tbody>
               {!loading && reports.length === 0 && (
                 <tr>
-                  <td colSpan="8" className="text-center py-8 dark:text-gray-400 text-gray-500">{t('no_reports')}</td>
+                  <td colSpan="7" className="text-center py-8 dark:text-gray-400 text-gray-500">{t('no_reports')}</td>
                 </tr>
               )}
               {reports.map((report) => {
                 const countedVal = report.counted_base ?? report.counted_usd;
                 const varianceVal = report.base_variance ?? report.usd_variance;
+                const hasCashCount = countedVal !== null && countedVal !== undefined;
                 const hasSecondaryCash =
                   Number(report.actual_local_received) > 0 || report.counted_local !== null;
                 return (
@@ -193,25 +195,32 @@ const DailyReportsPage = () => {
                     onClick={() => setExpandedId((current) => (current === report.id ? null : report.id))}
                     className="cursor-pointer border-b dark:border-gray-700 border-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700/40"
                   >
-                    <td className="px-4 py-2 font-mono text-xs dark:text-gray-300">{report.date}</td>
-                    <td className="px-4 py-2 font-bold dark:text-white text-gray-800">{fmtReport(report, report.total_revenue)}</td>
-                    <td className="px-4 py-2 dark:text-gray-300">{fmtReport(report, report.total_cost)}</td>
-                    <td className="px-4 py-2 font-bold text-emerald-500">{fmtReport(report, report.net_profit)}</td>
-                    <td className="px-4 py-2 dark:text-gray-300">{fmtReport(report, report.expected_base ?? report.actual_usd_received)}</td>
-                    <td className="px-4 py-2 dark:text-gray-300">
-                      {countedVal === null || countedVal === undefined ? t('not_counted') : fmtReport(report, countedVal)}
-                    </td>
-                    <td className={`px-4 py-2 font-bold ${varianceClass(varianceVal)}`}>
-                      {varianceVal === null || varianceVal === undefined ? '—' : fmtReport(report, varianceVal)}
-                    </td>
-                    <td className="px-4 py-2 dark:text-gray-300">{report.closed_by || '—'}</td>
+                    <td className="px-4 py-2.5 font-mono text-xs dark:text-gray-300">{report.date}</td>
+                    <td className="px-4 py-2.5 dark:text-gray-300">{fmtReport(report, report.revenue_sessions)}</td>
+                    <td className="px-4 py-2.5 dark:text-gray-300">{fmtReport(report, report.revenue_standalone)}</td>
+                    <td className="px-4 py-2.5 font-bold dark:text-white text-gray-800">{fmtReport(report, report.total_revenue)}</td>
+                    <td className="px-4 py-2.5 text-rose-500">{fmtReport(report, report.total_cost)}</td>
+                    <td className="px-4 py-2.5 font-bold text-emerald-500">{fmtReport(report, report.net_profit)}</td>
+                    <td className="px-4 py-2.5 dark:text-gray-300 text-xs">{formatClosedBy(report)}</td>
                   </tr>
                   {expandedId === report.id && (
                     <tr className="border-b dark:border-gray-700 border-gray-200 bg-gray-50 dark:bg-gray-900/40">
-                      <td colSpan="8" className="px-4 py-3">
+                      <td colSpan="7" className="px-4 py-3">
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-                          <DetailItem label={t('revenue_sessions')} value={fmtReport(report, report.revenue_sessions)} />
-                          <DetailItem label={t('revenue_sales')} value={fmtReport(report, report.revenue_standalone)} />
+                          <DetailItem label={t('expected_cash')} value={fmtReport(report, report.expected_base ?? report.actual_usd_received)} />
+                          {hasCashCount && (
+                            <>
+                              <DetailItem label={t('counted_cash')} value={fmtReport(report, countedVal)} />
+                              <DetailItem
+                                label={t('cash_difference')}
+                                value={
+                                  <span className={varianceClass(varianceVal)}>
+                                    {varianceVal === null || varianceVal === undefined ? '—' : fmtReport(report, varianceVal)}
+                                  </span>
+                                }
+                              />
+                            </>
+                          )}
                           {hasSecondaryCash && (
                             <>
                               <DetailItem label={`${t('expected_cash')} (${secondaryCode})`} value={fmtSecondary(report.actual_local_received)} />

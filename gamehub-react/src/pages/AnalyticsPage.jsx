@@ -21,7 +21,6 @@ import {
   USD_CURRENCY,
 } from '../utils/currency';
 import StatCard from '../components/StatCard';
-import HarvestDayModal from '../components/HarvestDayModal';
 import { formatTierName } from '../utils/pricing';
 
 const shiftIsoDate = (isoDate, deltaDays) => {
@@ -61,7 +60,6 @@ const AnalyticsPage = () => {
   // New UI state
   const [detailTab, setDetailTab] = useState('sessions');
   const [expandedSessionId, setExpandedSessionId] = useState(null);
-  const [harvestDate, setHarvestDate] = useState(null);
 
   useEffect(() => { checkAutoEnd(); }, [checkAutoEnd]);
 
@@ -130,7 +128,6 @@ const AnalyticsPage = () => {
   const revenueTrend = getRevenueTrend(activeAnalytics?.todayRevenue, activeAnalytics?.yesterdayRevenue);
   const canViewNetProfit = permissions?.view_analytics;
   const canManageCurrency = canManageCurrencySettings(permissions);
-  const canCloseShift = permissions?.can_close_shift;
   const totalCapacity = devices.reduce((a, b) => a + b.count, 0);
   const calculatorResult = convertMoney(
     Number(calculatorAmount || 0),
@@ -263,37 +260,6 @@ const AnalyticsPage = () => {
     setSavingCurrency(false);
   };
 
-  const closeHarvestModal = () => setHarvestDate(null);
-
-  const handleHarvestDone = async (report) => {
-    closeHarvestModal();
-    await checkAutoEnd();
-    await fetchAnalytics();
-    const reportCurrency = report.base_currency || activeBaseCurrency;
-    const fmtRep = (val) => formatCurrencyAmount(val, reportCurrency);
-    const secondaryLine =
-      Number(report.actual_local_received) > 0
-        ? `\n${comparisonCurrency}: ${formatCurrencyAmount(report.actual_local_received, comparisonCurrency)}`
-        : '';
-    const varianceVal = report.base_variance ?? report.usd_variance;
-    const differenceLine =
-      varianceVal !== null && varianceVal !== undefined
-        ? `\n${t('cash_difference')}: ${fmtRep(varianceVal)}`
-        : '';
-    await showAlert(
-      `${t('total_revenue')}: ${fmtRep(report.total_revenue)}
-${t('cash_received_label')}: ${fmtRep(report.expected_base ?? report.actual_usd_received)}${secondaryLine}${differenceLine}
-${t('net_profit')}: ${fmtRep(report.net_profit)}`,
-      { title: `${t('daily_report')} ✓`, variant: 'success' },
-    );
-  };
-
-  const handleAlreadyClosed = async () => {
-    closeHarvestModal();
-    await checkAutoEnd();
-    await showAlert(t('harvest_already_closed'), { title: t('daily_report'), variant: 'warning' });
-  };
-
   const toggleSession = (id) => setExpandedSessionId((prev) => (prev === id ? null : id));
   const isRtl = language === 'ar';
   const effectiveDetailTab =
@@ -320,16 +286,6 @@ ${t('net_profit')}: ${fmtRep(report.net_profit)}`,
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      {harvestDate && (
-        <HarvestDayModal
-          date={harvestDate}
-          localCurrency={comparisonEnabled ? comparisonCurrency : ''}
-          onClose={closeHarvestModal}
-          onDone={handleHarvestDone}
-          onAlreadyClosed={handleAlreadyClosed}
-        />
-      )}
-
       {/* ── Header ── */}
       <div className="flex justify-between items-start flex-wrap gap-3">
         <div>
@@ -339,16 +295,6 @@ ${t('net_profit')}: ${fmtRep(report.net_profit)}`,
           </h2>
           <p className="text-sm dark:text-gray-500 text-gray-400 mt-1">{t('analytics_subtitle')}</p>
         </div>
-        {canCloseShift && (
-          <button
-            type="button"
-            onClick={() => setHarvestDate(detail.date || selectedDetailDate)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white text-sm font-black transition disabled:opacity-60 shadow-sm"
-          >
-            <i className="fas fa-calendar-check" />
-            {t('harvest_day')}
-          </button>
-        )}
       </div>
 
       {/* ── Organized Period & Source Filter Bar ── */}

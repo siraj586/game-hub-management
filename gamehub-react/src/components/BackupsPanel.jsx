@@ -3,34 +3,36 @@ import axios from 'axios';
 import { useApp } from '../context/AppContext';
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
+const MINUTES = [0, 15, 30, 45];
 
 const errorText = (error, fallback) => error?.response?.data?.error || fallback;
 
-const BusinessDayCard = () => {
+const BackupScheduleCard = ({ schedule, onSaved }) => {
   const { showAlert, t } = useApp();
-  const [startHour, setStartHour] = useState(null);
+  const [enabled, setEnabled] = useState(schedule?.enabled ?? true);
+  const [hour, setHour] = useState(schedule?.hour ?? 0);
+  const [minute, setMinute] = useState(schedule?.minute ?? 0);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    axios
-      .get('/business-day-settings/')
-      .then(({ data }) => {
-        if (!cancelled) setStartHour(data.start_hour);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const minuteOptions = MINUTES.includes(minute)
+    ? MINUTES
+    : [...MINUTES, minute].sort((a, b) => a - b);
 
   const save = async () => {
     setSaving(true);
     try {
-      await axios.patch('/business-day-settings/', { start_hour: startHour });
-      await showAlert(t('business_day_saved'));
+      const { data } = await axios.patch('/backups/schedule/', {
+        enabled,
+        hour,
+        minute,
+      });
+      if (data.schedule && onSaved) onSaved(data.schedule);
+      await showAlert(t('backup_schedule_saved'));
     } catch (error) {
-      await showAlert(errorText(error, t('dialog_error')), { title: t('dialog_error'), variant: 'danger' });
+      await showAlert(errorText(error, t('dialog_error')), {
+        title: t('dialog_error'),
+        variant: 'danger',
+      });
     } finally {
       setSaving(false);
     }
@@ -38,32 +40,72 @@ const BusinessDayCard = () => {
 
   return (
     <div className="rounded-xl p-4 border border-gray-200 dark:border-gray-700 space-y-3">
-      <div>
-        <h3 className="font-extrabold text-gray-800 dark:text-white text-base">{t('business_day_title')}</h3>
-        <p className="text-xs text-gray-400 mt-0.5 leading-relaxed">{t('business_day_hint')}</p>
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <h3 className="font-extrabold text-gray-800 dark:text-white text-base flex items-center gap-2">
+            <i className="fas fa-clock text-indigo-500" />
+            {t('backup_schedule_title')}
+          </h3>
+          <p className="text-xs text-gray-400 mt-0.5 leading-relaxed">
+            {t('backup_schedule_hint')}
+          </p>
+        </div>
+        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-sky-500/10 text-sky-600 dark:text-sky-400">
+          <i className="fas fa-calendar-day me-1" />
+          {t('auto_midnight_day_badge')}
+        </span>
       </div>
-      <div className="flex items-end gap-3">
-        <label className="block">
-          <span className="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">
-            {t('business_day_start')}
-          </span>
-          <select
-            value={startHour ?? ''}
-            disabled={startHour === null}
-            onChange={(event) => setStartHour(Number(event.target.value))}
-            className="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 dark:text-white text-sm"
-          >
-            {HOURS.map((hour) => (
-              <option key={hour} value={hour}>{`${String(hour).padStart(2, '0')}:00`}</option>
-            ))}
-          </select>
-        </label>
+
+      <label className="flex items-center justify-between gap-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/60 px-3 py-2.5 text-sm font-bold text-gray-700 dark:text-gray-200 cursor-pointer">
+        <span>{t('backup_schedule_enabled')}</span>
+        <input
+          type="checkbox"
+          checked={enabled}
+          onChange={(event) => setEnabled(event.target.checked)}
+          className="h-4 w-4 rounded text-indigo-600 focus:ring-indigo-500"
+        />
+      </label>
+
+      <div className="flex items-end gap-3 flex-wrap">
+        {enabled && (
+          <>
+            <label className="block">
+              <span className="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">
+                {t('backup_schedule_hour')}
+              </span>
+              <select
+                value={hour}
+                onChange={(event) => setHour(Number(event.target.value))}
+                className="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 dark:text-white text-sm font-mono"
+              >
+                {HOURS.map((h) => (
+                  <option key={h} value={h}>{String(h).padStart(2, '0')}</option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">
+                {t('backup_schedule_minute')}
+              </span>
+              <select
+                value={minute}
+                onChange={(event) => setMinute(Number(event.target.value))}
+                className="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 dark:text-white text-sm font-mono"
+              >
+                {minuteOptions.map((m) => (
+                  <option key={m} value={m}>{String(m).padStart(2, '0')}</option>
+                ))}
+              </select>
+            </label>
+          </>
+        )}
         <button
           type="button"
           onClick={save}
-          disabled={saving || startHour === null}
+          disabled={saving}
           className="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-sm font-bold transition disabled:opacity-60"
         >
+          <i className={`fas ${saving ? 'fa-spinner fa-spin' : 'fa-save'} me-1.5`} />
           {t('save_changes')}
         </button>
       </div>
@@ -75,6 +117,7 @@ const BackupsPanel = () => {
   const { showAlert, showConfirm, t } = useApp();
   const [backups, setBackups] = useState([]);
   const [directory, setDirectory] = useState('');
+  const [schedule, setSchedule] = useState(null);
   const [syncConfig, setSyncConfig] = useState(null);
   const [syncPathInput, setSyncPathInput] = useState('');
   const [syncBusy, setSyncBusy] = useState(false);
@@ -84,6 +127,7 @@ const BackupsPanel = () => {
     const { data } = await axios.get('/backups/');
     setBackups(data.backups);
     setDirectory(data.directory);
+    if (data.schedule) setSchedule(data.schedule);
     if (data.sync_folder) {
       setSyncConfig(data.sync_folder);
       setSyncPathInput(data.sync_folder.path || '');
@@ -98,6 +142,7 @@ const BackupsPanel = () => {
         if (cancelled) return;
         setBackups(data.backups);
         setDirectory(data.directory);
+        if (data.schedule) setSchedule(data.schedule);
         if (data.sync_folder) {
           setSyncConfig(data.sync_folder);
           setSyncPathInput(data.sync_folder.path || '');
@@ -203,7 +248,11 @@ const BackupsPanel = () => {
 
   return (
     <div className="space-y-5">
-      <BusinessDayCard />
+      <BackupScheduleCard
+        key={schedule ? `${schedule.enabled}-${schedule.hour}-${schedule.minute}` : 'default'}
+        schedule={schedule}
+        onSaved={setSchedule}
+      />
 
       {/* Google Drive / External Sync Folder Card */}
       <div className="rounded-xl p-4 border border-gray-200 dark:border-gray-700 space-y-3">

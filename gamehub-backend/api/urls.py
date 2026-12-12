@@ -27,6 +27,7 @@ from .views.backup_view import (
     BackupDownloadView,
     BackupListView,
     BackupRestoreView,
+    BackupScheduleView,
     BackupSyncFolderView,
     BackupSyncNowView,
 )
@@ -60,6 +61,7 @@ urlpatterns = [
     path("monthly-expense-settings/", MonthlyExpenseSettingsView.as_view(), name="monthly-expense-settings"),
     path("business-day-settings/", BusinessDaySettingsView.as_view(), name="business-day-settings"),
     path("backups/", BackupListView.as_view(), name="backups"),
+    path("backups/schedule/", BackupScheduleView.as_view(), name="backup-schedule"),
     path("backups/sync-folder/", BackupSyncFolderView.as_view(), name="backup-sync-folder"),
     path("backups/sync-now/", BackupSyncNowView.as_view(), name="backup-sync-now"),
     path("backups/auto-detect/", BackupAutoDetectView.as_view(), name="backup-auto-detect"),

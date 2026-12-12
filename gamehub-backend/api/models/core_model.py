@@ -87,10 +87,10 @@ class DailyReport(models.Model):
 
 
 class BusinessDaySettings(models.Model):
-    """When a business day starts, so late-night sessions stay on the same day."""
+    """When a business day starts (default 00:00 standard midnight calendar day)."""
 
     start_hour = models.PositiveSmallIntegerField(
-        default=4, validators=[MaxValueValidator(23)]
+        default=0, validators=[MaxValueValidator(23)]
     )
     updated_at = models.DateTimeField(auto_now=True)
 

@@ -37,7 +37,9 @@ class BulkSetupView(APIView):
 
         # ─── Feature Flags ───────────────────────────────────────────────────
         incoming_flag_keys = {item["key"] for item in feature_flags}
-        FeatureFlag.objects.exclude(key="backup_sync_folder").delete()
+        FeatureFlag.objects.exclude(
+            key__in=("backup_sync_folder", "auto_backup_schedule")
+        ).delete()
         for item in feature_flags:
             FeatureFlag.objects.update_or_create(
                 key=item["key"],
