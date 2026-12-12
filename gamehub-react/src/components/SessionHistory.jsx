@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import {
   formatDuration,
@@ -10,14 +10,41 @@ import {
 import SessionCorrectionModal from './SessionCorrectionModal';
 import { formatTierName } from '../utils/pricing';
 
+const PAGE_SIZE = 15;
+
 const SessionHistory = ({ onViewReceipt }) => {
   const { sessions, formatBaseMoney, deleteSession, permissions, clearAllActivity, t } = useApp();
   const [correctionSession, setCorrectionSession] = useState(null);
   const [hidingSession, setHidingSession] = useState(null);
   const [hideReason, setHideReason] = useState('');
-  const endedSessions = sessions.filter(
-    s => s.endTime && !s.metadata?.hidden_from_activity && s.inCurrentBusinessDay
+  const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
+
+  const endedSessions = useMemo(
+    () =>
+      sessions
+        .filter((s) => s.endTime && !s.metadata?.hidden_from_activity && s.inCurrentBusinessDay)
+        .slice()
+        .reverse(),
+    [sessions],
   );
+
+  const filteredSessions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return endedSessions;
+    return endedSessions.filter((s) => {
+      const customer = formatSessionCustomer(s, t).toLowerCase();
+      const station = String(s.stationId || '').toLowerCase();
+      const device = String(s.deviceType || '').toLowerCase();
+      const num = formatSessionNumber(s).toLowerCase();
+      return customer.includes(q) || station.includes(q) || device.includes(q) || num.includes(q);
+    });
+  }, [endedSessions, searchQuery, t]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredSessions.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const visibleSessions = filteredSessions.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
   const canDelete = permissions?.manage_settings;
   const canCorrect = permissions?.manage_settings;
 
@@ -33,14 +60,29 @@ const SessionHistory = ({ onViewReceipt }) => {
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-3">
+      <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
         <div className="flex items-center gap-2">
           <i className="fas fa-clock-rotate-left text-cyan-400"></i>
           <h2 className="text-xl font-bold dark:text-white text-gray-800">{t('recent_activity')}</h2>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {endedSessions.length > 0 && (
+            <div className="relative">
+              <i className="fas fa-search absolute start-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setPage(1);
+                }}
+                placeholder={t('filter_search')}
+                className="ps-8 pe-3 py-1.5 rounded-xl text-xs border dark:border-gray-700 border-gray-200 dark:bg-gray-800 bg-white dark:text-white text-gray-800 outline-none focus:ring-2 focus:ring-cyan-500 w-44 sm:w-56"
+              />
+            </div>
+          )}
           <span className="text-xs px-3 py-1 rounded-full dark:bg-gray-700 bg-gray-200">
-            {endedSessions.length} {t('total_sessions')}
+            {filteredSessions.length} {t('total_sessions')}
           </span>
           {permissions?.manage_settings && (
             <button
@@ -68,14 +110,14 @@ const SessionHistory = ({ onViewReceipt }) => {
               </tr>
             </thead>
             <tbody>
-              {endedSessions.length === 0 ? (
+              {visibleSessions.length === 0 ? (
                 <tr>
                   <td colSpan="7" className="text-center py-8 dark:text-gray-400 text-gray-500">
                     {t('no_completed_sessions')}
                   </td>
                 </tr>
               ) : (
-                endedSessions.slice().reverse().map(session => (
+                visibleSessions.map(session => (
                   <tr key={session.id} className="border-b dark:border-gray-700 hover:dark:bg-gray-700/40 border-gray-200 hover:bg-gray-50">
                     <td className="px-4 py-2 font-mono text-xs font-bold">{formatSessionNumber(session)}</td>
                     <td className="px-4 py-2 font-medium dark:text-white text-gray-800">{formatSessionCustomer(session, t)}</td>
@@ -151,6 +193,31 @@ const SessionHistory = ({ onViewReceipt }) => {
             </tbody>
           </table>
         </div>
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between gap-2 px-4 py-3 border-t dark:border-gray-700 border-gray-200 dark:bg-gray-900/40 bg-gray-50 text-xs">
+            <span className="text-gray-500 dark:text-gray-400 font-semibold">
+              {t('page_of').replace('{page}', safePage).replace('{total}', totalPages)} ({filteredSessions.length})
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={safePage <= 1}
+                className="px-3 py-1.5 rounded-lg border dark:border-gray-700 border-gray-200 dark:bg-gray-800 bg-white dark:text-gray-200 text-gray-700 font-bold disabled:opacity-40 transition"
+              >
+                {t('previous_page')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={safePage >= totalPages}
+                className="px-3 py-1.5 rounded-lg border dark:border-gray-700 border-gray-200 dark:bg-gray-800 bg-white dark:text-gray-200 text-gray-700 font-bold disabled:opacity-40 transition"
+              >
+                {t('next_page')}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
       {hidingSession && (
         <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-3">

@@ -4,12 +4,14 @@ import uuid
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from api.business_day import business_today, day_bounds
 from api.currency import (
     convert_money,
     frozen_rate_for_currency,
@@ -76,9 +78,17 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
     }
 
     def get_queryset(self):
-        return Session.objects.all().select_related(
+        queryset = Session.objects.all().select_related(
             "resource_unit", "resource_unit__resource_type"
         ).prefetch_related("orders")
+        if self.action == "list":
+            scope = (self.request.query_params.get("scope") or "").strip().lower()
+            if scope == "active_today":
+                today_start, _ = day_bounds(business_today())
+                queryset = queryset.filter(
+                    Q(end_time__isnull=True) | Q(end_time__gte=today_start)
+                )
+        return queryset
 
     def _audit(self, action_type, resource_name, description, metadata=None):
         AuditLog.objects.create(

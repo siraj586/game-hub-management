@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { useApp } from '../context/AppContext';
 import {
@@ -27,6 +27,37 @@ const shiftIsoDate = (isoDate, deltaDays) => {
   const [y, m, d] = (isoDate || new Date().toISOString().slice(0, 10)).split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
   return dt.toISOString().slice(0, 10);
+};
+
+const DETAIL_PAGE_SIZE = 15;
+
+const TablePager = ({ page, totalPages, totalItems, onPageChange, t }) => {
+  if (totalPages <= 1) return null;
+  return (
+    <div className="flex items-center justify-between gap-2 px-3 py-2 border-t dark:border-gray-700 border-gray-200 dark:bg-gray-900/40 bg-gray-50 text-xs">
+      <span className="text-gray-500 dark:text-gray-400 font-semibold">
+        {t('page_of').replace('{page}', page).replace('{total}', totalPages)} ({totalItems})
+      </span>
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => onPageChange(Math.max(1, page - 1))}
+          disabled={page <= 1}
+          className="px-2.5 py-1 rounded-lg border dark:border-gray-700 border-gray-200 dark:bg-gray-800 bg-white dark:text-gray-200 text-gray-700 font-bold disabled:opacity-40 transition"
+        >
+          {t('previous_page')}
+        </button>
+        <button
+          type="button"
+          onClick={() => onPageChange(Math.min(totalPages, page + 1))}
+          disabled={page >= totalPages}
+          className="px-2.5 py-1 rounded-lg border dark:border-gray-700 border-gray-200 dark:bg-gray-800 bg-white dark:text-gray-200 text-gray-700 font-bold disabled:opacity-40 transition"
+        >
+          {t('next_page')}
+        </button>
+      </div>
+    </div>
+  );
 };
 
 const AnalyticsPage = () => {
@@ -60,6 +91,11 @@ const AnalyticsPage = () => {
   // New UI state
   const [detailTab, setDetailTab] = useState('sessions');
   const [expandedSessionId, setExpandedSessionId] = useState(null);
+  const [breakdownPage, setBreakdownPage] = useState(1);
+  const [detailSearch, setDetailSearch] = useState('');
+  const [sessionsPage, setSessionsPage] = useState(1);
+  const [salesPage, setSalesPage] = useState(1);
+  const [sessionSalesPage, setSessionSalesPage] = useState(1);
 
   useEffect(() => { checkAutoEnd(); }, [checkAutoEnd]);
 
@@ -113,10 +149,63 @@ const AnalyticsPage = () => {
       : configuredToCurrency;
 
   const dailyBreakdown = activeAnalytics?.dailyBreakdown || [];
+  const breakdownTotalPages = Math.max(1, Math.ceil(dailyBreakdown.length / DETAIL_PAGE_SIZE));
+  const safeBreakdownPage = Math.min(breakdownPage, breakdownTotalPages);
+  const visibleDailyBreakdown = dailyBreakdown.slice(
+    (safeBreakdownPage - 1) * DETAIL_PAGE_SIZE,
+    safeBreakdownPage * DETAIL_PAGE_SIZE,
+  );
+
   const detail = activeAnalytics?.detail || { sessions: [], sales: [], sessionSales: [] };
   const detailSessions = detail.sessions || [];
   const detailSales = detail.sales || [];
   const detailSessionSales = detail.sessionSales || [];
+
+  const detailQuery = detailSearch.trim().toLowerCase();
+  const filteredDetailSessions = detailQuery
+    ? detailSessions.filter((s) => {
+        const customer = formatSessionCustomer(s, t).toLowerCase();
+        const station = String(s.stationId || '').toLowerCase();
+        const num = formatSessionNumber(s).toLowerCase();
+        return customer.includes(detailQuery) || station.includes(detailQuery) || num.includes(detailQuery);
+      })
+    : detailSessions;
+  const filteredDetailSales = detailQuery
+    ? detailSales.filter((sale) => {
+        const user = String(sale.username || '').toLowerCase();
+        const itemsText = (sale.items || []).map((i) => `${i.name || ''} ${i.note || ''}`).join(' ').toLowerCase();
+        return user.includes(detailQuery) || itemsText.includes(detailQuery) || String(sale.id).includes(detailQuery);
+      })
+    : detailSales;
+  const filteredDetailSessionSales = detailQuery
+    ? detailSessionSales.filter((ord) => {
+        const station = String(ord.stationId || '').toLowerCase();
+        const sessionName = String(ord.sessionName || '').toLowerCase();
+        const itemName = `${ord.name || ''} ${ord.note || ''}`.toLowerCase();
+        return station.includes(detailQuery) || sessionName.includes(detailQuery) || itemName.includes(detailQuery);
+      })
+    : detailSessionSales;
+
+  const sessionsTotalPages = Math.max(1, Math.ceil(filteredDetailSessions.length / DETAIL_PAGE_SIZE));
+  const safeSessionsPage = Math.min(sessionsPage, sessionsTotalPages);
+  const visibleDetailSessions = filteredDetailSessions.slice(
+    (safeSessionsPage - 1) * DETAIL_PAGE_SIZE,
+    safeSessionsPage * DETAIL_PAGE_SIZE,
+  );
+
+  const salesTotalPages = Math.max(1, Math.ceil(filteredDetailSales.length / DETAIL_PAGE_SIZE));
+  const safeSalesPage = Math.min(salesPage, salesTotalPages);
+  const visibleDetailSales = filteredDetailSales.slice(
+    (safeSalesPage - 1) * DETAIL_PAGE_SIZE,
+    safeSalesPage * DETAIL_PAGE_SIZE,
+  );
+
+  const sessionSalesTotalPages = Math.max(1, Math.ceil(filteredDetailSessionSales.length / DETAIL_PAGE_SIZE));
+  const safeSessionSalesPage = Math.min(sessionSalesPage, sessionSalesTotalPages);
+  const visibleDetailSessionSales = filteredDetailSessionSales.slice(
+    (safeSessionSalesPage - 1) * DETAIL_PAGE_SIZE,
+    safeSessionSalesPage * DETAIL_PAGE_SIZE,
+  );
   const todayRevenue = activeAnalytics ? (activeAnalytics.revenueBase ?? activeAnalytics.revenueUsd ?? activeAnalytics.completedRevenue ?? 0) : 0;
   const unknownCount = activeAnalytics?.unknownTransactionCount ?? 0;
   const netProfit = activeAnalytics ? activeAnalytics.netProfit : 0;
@@ -590,17 +679,22 @@ const AnalyticsPage = () => {
                 </tr>
               </thead>
               <tbody>
-                {dailyBreakdown.length === 0 ? (
+                {visibleDailyBreakdown.length === 0 ? (
                   <tr>
                     <td colSpan="6" className="py-8 text-center text-sm text-gray-500">{t('no_data_available')}</td>
                   </tr>
                 ) : (
-                  dailyBreakdown.map((day) => {
+                  visibleDailyBreakdown.map((day) => {
                     const isSelected = day.date === detail.date;
                     return (
                       <tr
                         key={day.date}
-                        onClick={() => setSelectedDetailDate(day.date)}
+                        onClick={() => {
+                          setSelectedDetailDate(day.date);
+                          setSessionsPage(1);
+                          setSalesPage(1);
+                          setSessionSalesPage(1);
+                        }}
                         className={`border-b dark:border-gray-700 border-gray-200 cursor-pointer transition-colors ${
                           isSelected
                             ? 'dark:bg-indigo-500/15 bg-indigo-50'
@@ -634,6 +728,13 @@ const AnalyticsPage = () => {
                 )}
               </tbody>
             </table>
+            <TablePager
+              page={safeBreakdownPage}
+              totalPages={breakdownTotalPages}
+              totalItems={dailyBreakdown.length}
+              onPageChange={setBreakdownPage}
+              t={t}
+            />
           </div>
         </div>
 
@@ -720,15 +821,35 @@ const AnalyticsPage = () => {
             )}
           </div>
 
+          {/* Detail search filter */}
+          {(detailSessions.length > 0 || detailSales.length > 0 || detailSessionSales.length > 0) && (
+            <div className="relative">
+              <i className="fas fa-search absolute start-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none" />
+              <input
+                type="text"
+                value={detailSearch}
+                onChange={(e) => {
+                  setDetailSearch(e.target.value);
+                  setSessionsPage(1);
+                  setSalesPage(1);
+                  setSessionSalesPage(1);
+                }}
+                placeholder={t('filter_search')}
+                className="w-full ps-8 pe-3 py-1.5 rounded-lg text-xs border dark:border-gray-700 border-gray-200 dark:bg-gray-900 bg-gray-50 dark:text-white text-gray-800 outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+          )}
+
           {/* Sessions tab */}
           {effectiveDetailTab === 'sessions' && (
             <div className="overflow-x-auto rounded-lg border dark:border-gray-700 border-gray-200">
-              {detailSessions.length === 0 ? (
+              {visibleDetailSessions.length === 0 ? (
                 <div className="py-10 text-center text-sm text-gray-500">
                   <i className="fas fa-gamepad text-2xl mb-2 block opacity-30" />
                   {t('no_completed_sessions')}
                 </div>
               ) : (
+                <>
                 <table className="min-w-full text-xs">
                   <thead className="dark:bg-gray-900 bg-gray-100 dark:text-gray-400 text-gray-600 uppercase tracking-wide">
                     <tr>
@@ -740,13 +861,13 @@ const AnalyticsPage = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {detailSessions.map((session) => {
+                    {visibleDetailSessions.map((session) => {
                       const isExpanded = expandedSessionId === session.id;
                       const hasOrders = session.orders && session.orders.length > 0;
                       const hasSegments = session.billingSegments && session.billingSegments.length > 1;
                       const isExpandable = hasOrders || hasSegments;
                       return (
-                        <>
+                        <Fragment key={session.id}>
                           <tr
                             key={session.id}
                             className={`border-t dark:border-gray-700 border-gray-200 transition-colors ${
@@ -857,11 +978,19 @@ const AnalyticsPage = () => {
                               </td>
                             </tr>
                           )}
-                        </>
+                        </Fragment>
                       );
                     })}
                   </tbody>
                 </table>
+                <TablePager
+                  page={safeSessionsPage}
+                  totalPages={sessionsTotalPages}
+                  totalItems={filteredDetailSessions.length}
+                  onPageChange={setSessionsPage}
+                  t={t}
+                />
+                </>
               )}
             </div>
           )}
@@ -882,18 +1011,18 @@ const AnalyticsPage = () => {
                 </div>
               )}
 
-              {detailSales.length === 0 && detailSessionSales.length === 0 ? (
+              {filteredDetailSales.length === 0 && filteredDetailSessionSales.length === 0 ? (
                 <div className="rounded-lg border dark:border-gray-700 border-gray-200 py-10 text-center text-sm text-gray-500">
                   <i className="fas fa-shopping-cart text-2xl mb-2 block opacity-30" />
                   {t('no_sales_for_day')}
                 </div>
               ) : (
                 <>
-                  {detailSales.length > 0 && (
+                  {filteredDetailSales.length > 0 && (
                     <div className="overflow-x-auto rounded-lg border dark:border-gray-700 border-gray-200">
                       <div className="px-3 py-2 text-[10px] font-black uppercase tracking-widest text-indigo-500 dark:bg-gray-900/60 bg-gray-50 border-b dark:border-gray-700 border-gray-200">
                         <i className="fas fa-cash-register me-1.5" />
-                        {t('direct_counter_sales')} ({detailSales.length})
+                        {t('direct_counter_sales')} ({filteredDetailSales.length})
                       </div>
                       <table className="min-w-full text-xs">
                         <thead className="dark:bg-gray-900 bg-gray-100 dark:text-gray-400 text-gray-600 uppercase tracking-wide">
@@ -907,7 +1036,7 @@ const AnalyticsPage = () => {
                           </tr>
                         </thead>
                         <tbody>
-                          {detailSales.map((sale) => (
+                          {visibleDetailSales.map((sale) => (
                             <tr key={sale.id} className="border-t dark:border-gray-700 border-gray-200">
                               <td className="px-3 py-2.5 whitespace-nowrap dark:text-gray-300 text-gray-700">
                                 <span className="font-mono text-gray-400">#{sale.id}</span>{' '}
@@ -952,14 +1081,21 @@ const AnalyticsPage = () => {
                           ))}
                         </tbody>
                       </table>
+                      <TablePager
+                        page={safeSalesPage}
+                        totalPages={salesTotalPages}
+                        totalItems={filteredDetailSales.length}
+                        onPageChange={setSalesPage}
+                        t={t}
+                      />
                     </div>
                   )}
 
-                  {detailSessionSales.length > 0 && (
+                  {filteredDetailSessionSales.length > 0 && (
                     <div className="overflow-x-auto rounded-lg border dark:border-gray-700 border-gray-200">
                       <div className="px-3 py-2 text-[10px] font-black uppercase tracking-widest text-amber-500 dark:bg-gray-900/60 bg-gray-50 border-b dark:border-gray-700 border-gray-200">
                         <i className="fas fa-mug-hot me-1.5" />
-                        {t('session_cafe_orders')} ({detailSessionSales.length})
+                        {t('session_cafe_orders')} ({filteredDetailSessionSales.length})
                       </div>
                       <table className="min-w-full text-xs">
                         <thead className="dark:bg-gray-900 bg-gray-100 dark:text-gray-400 text-gray-600 uppercase tracking-wide">
@@ -972,7 +1108,7 @@ const AnalyticsPage = () => {
                           </tr>
                         </thead>
                         <tbody>
-                          {detailSessionSales.map((ord) => (
+                          {visibleDetailSessionSales.map((ord) => (
                             <tr key={`so-${ord.id}`} className="border-t dark:border-gray-700 border-gray-200">
                               <td className="px-3 py-2.5 whitespace-nowrap dark:text-gray-300 text-gray-700">
                                 <span className="font-mono font-bold">{ord.stationId}</span>
@@ -1003,6 +1139,13 @@ const AnalyticsPage = () => {
                           ))}
                         </tbody>
                       </table>
+                      <TablePager
+                        page={safeSessionSalesPage}
+                        totalPages={sessionSalesTotalPages}
+                        totalItems={filteredDetailSessionSales.length}
+                        onPageChange={setSessionSalesPage}
+                        t={t}
+                      />
                     </div>
                   )}
                 </>

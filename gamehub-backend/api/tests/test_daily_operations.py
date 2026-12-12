@@ -93,6 +93,89 @@ class BusinessDayTests(SessionFixtureMixin, BaseAPITestCase):
         self.assertTrue(rows[current.id]["inCurrentBusinessDay"])
         self.assertFalse(rows[old.id]["inCurrentBusinessDay"])
 
+    def test_sessions_scope_active_today_excludes_old_ended_sessions(self):
+        self.authenticate("owner")
+        unit = self.make_unit()
+        active = Session.objects.create(customer_name="Active", resource_unit=unit)
+        today_ended = self.make_ended(unit, timezone.now())
+        old_ended = self.make_ended(unit, timezone.now() - timedelta(days=2))
+
+        response = self.client.get("/api/sessions/", {"scope": "active_today"})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        ids = {row["id"] for row in response.data["results"]}
+        self.assertIn(active.id, ids)
+        self.assertIn(today_ended.id, ids)
+        self.assertNotIn(old_ended.id, ids)
+
+    def test_daily_reports_endpoint_is_paginated(self):
+        self.authenticate("owner")
+        unit = self.make_unit()
+        for offset in (1, 2, 3):
+            past_day = business_today() - timedelta(days=offset)
+            self.make_ended(unit, self.local(past_day, 14, 0), cost="5.00")
+
+        response = self.client.get("/api/daily-reports/", {"page": 1, "page_size": 2})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 3)
+        self.assertEqual(len(response.data["results"]), 2)
+
+        page2 = self.client.get("/api/daily-reports/", {"page": 2, "page_size": 2})
+        self.assertEqual(page2.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(page2.data["results"]), 1)
+
+    def test_audit_logs_support_filtering_and_pagination(self):
+        self.authenticate("owner")
+        today = business_today()
+        old_day = today - timedelta(days=5)
+
+        log1 = AuditLog.objects.create(
+            user=self.owner,
+            action_type="CREATE",
+            resource_type="Station",
+            resource_name="PS5-01",
+            description="Created PS5 station",
+        )
+        log2 = AuditLog.objects.create(
+            user=self.staff,
+            action_type="DELETE",
+            resource_type="Inventory",
+            resource_name="Chips",
+            description="Deleted snack item",
+        )
+        log3 = AuditLog.objects.create(
+            user=self.owner,
+            action_type="SECURITY",
+            resource_type="User",
+            resource_name="owner",
+            description="Changed password",
+        )
+        AuditLog.objects.filter(pk=log2.pk).update(timestamp=self.local(old_day, 10, 0))
+        AuditLog.objects.filter(pk__in=[log1.pk, log3.pk]).update(timestamp=self.local(today, 12, 0))
+
+        # Filter by action_type
+        resp_action = self.client.get("/api/audit-logs/", {"action_type": "DELETE"})
+        self.assertEqual(resp_action.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp_action.data["count"], 1)
+        self.assertEqual(resp_action.data["results"][0]["id"], log2.id)
+
+        # Filter by search query
+        resp_search = self.client.get("/api/audit-logs/", {"search": "PS5"})
+        self.assertEqual(resp_search.data["count"], 1)
+        self.assertEqual(resp_search.data["results"][0]["id"], log1.id)
+
+        # Filter by username
+        resp_user = self.client.get("/api/audit-logs/", {"username": "staff"})
+        self.assertEqual(resp_user.data["count"], 1)
+        self.assertEqual(resp_user.data["results"][0]["id"], log2.id)
+
+        # Filter by date range + pagination
+        resp_date = self.client.get(
+            "/api/audit-logs/",
+            {"start": today.isoformat(), "end": today.isoformat(), "page": 1, "page_size": 1},
+        )
+        self.assertEqual(resp_date.data["count"], 2)
+        self.assertEqual(len(resp_date.data["results"]), 1)
+
     def test_start_hour_is_validated_and_owner_only(self):
         url = "/api/business-day-settings/"
         self.authenticate("staff")
@@ -414,3 +497,39 @@ class BackupTests(SessionFixtureMixin, APITransactionTestCase):
             self.client.patch(f"{self.url}schedule/", {"hour": 1}, format="json").status_code,
             status.HTTP_403_FORBIDDEN,
         )
+
+    def test_backup_retention_keeps_only_latest_five_locally_and_in_sync_folder(self):
+        from unittest.mock import patch
+
+        sync_root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, sync_root, ignore_errors=True)
+        patch_resp = self.client.patch(
+            f"{self.url}sync-folder/",
+            {"path": sync_root},
+            format="json",
+        )
+        self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
+        synced_dir = Path(patch_resp.data["sync_folder"]["path"])
+
+        created_names = []
+        base_dt = timezone.make_aware(datetime(2026, 12, 10, 12, 0, 0))
+        for idx in range(7):
+            mock_dt = base_dt + timedelta(minutes=idx)
+            with patch("api.backups.timezone.localtime", return_value=mock_dt):
+                resp = self.client.post(self.url)
+                self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+                created_names.append(resp.data["name"])
+
+        list_resp = self.client.get(self.url)
+        self.assertEqual(list_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(list_resp.data["max_keep"], 5)
+        kept_names = [b["name"] for b in list_resp.data["backups"]]
+        self.assertEqual(len(kept_names), 5)
+        self.assertEqual(kept_names, list(reversed(created_names[-5:])))
+
+        # Oldest 2 removed both locally and in the synced folder
+        local_files = sorted(p.name for p in Path(self.directory).glob("*.sqlite3"))
+        synced_files = sorted(p.name for p in synced_dir.glob("*.sqlite3"))
+        self.assertEqual(len(local_files), 5)
+        self.assertEqual(local_files, sorted(created_names[-5:]))
+        self.assertEqual(synced_files, sorted(created_names[-5:]))

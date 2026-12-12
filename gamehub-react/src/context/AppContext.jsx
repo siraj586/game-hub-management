@@ -492,6 +492,22 @@ const translations = {
     backup_schedule_minute: "Minute",
     backup_schedule_saved: "Backup schedule saved.",
     auto_midnight_day_badge: "Day resets at 00:00",
+    backups_keep_limit: "Keeping latest {count} backups",
+    filter_search: "Search...",
+    filter_action: "Action",
+    filter_user: "User",
+    filter_all: "All",
+    filter_reset: "Reset",
+    previous_page: "Previous",
+    next_page: "Next",
+    page_of: "Page {page} of {total}",
+    showing_count: "{count} records",
+    last_7_days: "Last 7 days",
+    last_30_days: "Last 30 days",
+    action_CREATE: "Create",
+    action_UPDATE: "Update",
+    action_DELETE: "Delete",
+    action_SECURITY: "Security",
     business_day_title: "Business day",
     business_day_hint: "Sessions ending before this hour count for the previous day. Choose a time after you close.",
     business_day_start: "Day starts at",
@@ -1097,6 +1113,22 @@ const translations = {
     backup_schedule_minute: "الدقيقة",
     backup_schedule_saved: "تم حفظ توقيت النسخ الاحتياطي.",
     auto_midnight_day_badge: "اليوم يتجدد تلقائياً 00:00",
+    backups_keep_limit: "الاحتفاظ بآخر {count} نسخ فقط",
+    filter_search: "بحث...",
+    filter_action: "العملية",
+    filter_user: "المستخدم",
+    filter_all: "الكل",
+    filter_reset: "إعادة ضبط",
+    previous_page: "السابق",
+    next_page: "التالي",
+    page_of: "صفحة {page} من {total}",
+    showing_count: "{count} سجل",
+    last_7_days: "آخر 7 أيام",
+    last_30_days: "آخر 30 يوماً",
+    action_CREATE: "إضافة",
+    action_UPDATE: "تعديل",
+    action_DELETE: "حذف",
+    action_SECURITY: "أمان",
     business_day_title: "يوم العمل",
     business_day_hint: "الجلسات التي تنتهي قبل هذه الساعة تُحسب على اليوم السابق. اختر وقتًا بعد إغلاق الصالة.",
     business_day_start: "يبدأ اليوم الساعة",
@@ -1574,7 +1606,7 @@ export const AppProvider = ({ children }) => {
       const [typeRes, unitRes, sessionsList] = await Promise.all([
         axios.get('/resource-types/'),
         fetchList('/resource-units/').catch(() => []),
-        fetchList('/sessions/', { params: { page_size: 100 } }).catch(() => []),
+        fetchList('/sessions/', { params: { scope: 'active_today', page_size: 100 } }).catch(() => []),
       ]);
 
       const types = typeRes.data;
@@ -1609,13 +1641,6 @@ export const AppProvider = ({ children }) => {
         setUsers(usersList);
       } catch {
         setUsers([]);
-      }
-
-      try {
-        const logsList = await fetchList('/audit-logs/', { params: { page_size: 100 } });
-        setAuditLogs(logsList);
-      } catch {
-        setAuditLogs([]);
       }
 
       if (canFetchInventory) {

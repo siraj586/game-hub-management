@@ -52,6 +52,14 @@ def resolve_backup(name):
     return path
 
 
+def max_backups_to_keep():
+    try:
+        value = int(getattr(settings, "AUTO_BACKUP_KEEP", 5))
+    except (TypeError, ValueError):
+        value = 5
+    return max(1, value)
+
+
 def list_backups():
     backups = []
     for path in backup_dir().iterdir():
@@ -59,18 +67,79 @@ def list_backups():
         if not match or not path.is_file():
             continue
         created = datetime.strptime(match.group(1), "%Y%m%d-%H%M%S")
+        stat = path.stat()
         backups.append(
             {
                 "name": path.name,
                 "kind": match.group(2),
-                "size": path.stat().st_size,
+                "size": stat.st_size,
                 "created_at": timezone.make_aware(created).isoformat(),
+                "_mtime_ns": stat.st_mtime_ns,
             }
         )
-    return sorted(backups, key=lambda item: item["created_at"], reverse=True)
+    backups.sort(
+        key=lambda item: (item["created_at"], item["_mtime_ns"], item["name"]),
+        reverse=True,
+    )
+    for item in backups:
+        item.pop("_mtime_ns", None)
+    return backups
 
 
-def create_backup(kind=KIND_MANUAL):
+def _prune_directory_backups(directory: Path, keep: int, exclude_name=None):
+    """Keep only the newest `keep` GameHub backup files inside `directory`."""
+    if not directory or not directory.is_dir():
+        return
+    entries = []
+    try:
+        for path in directory.iterdir():
+            match = _NAME_PATTERN.match(path.name)
+            if not match or not path.is_file():
+                continue
+            stat = path.stat()
+            entries.append((match.group(1), stat.st_mtime_ns, path.name, path))
+    except OSError:
+        return
+
+    entries.sort(key=lambda row: (row[0], row[1], row[2]), reverse=True)
+    kept = 0
+    for _, _, name, path in entries:
+        if exclude_name and name == exclude_name:
+            kept += 1
+            continue
+        if kept < keep:
+            kept += 1
+            continue
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            continue
+
+
+def prune_backups(keep=None, exclude_name=None):
+    """Keep only the newest `keep` backups (default 5) locally and in the sync folder."""
+    limit = max_backups_to_keep() if keep is None else max(1, int(keep))
+    _prune_directory_backups(backup_dir(), limit, exclude_name=exclude_name)
+    try:
+        from api.models import FeatureFlag
+
+        flag = FeatureFlag.objects.filter(key=SYNC_FLAG_KEY, enabled=True).first()
+        if flag and isinstance(flag.config, dict):
+            raw_dir = str(flag.config.get("path") or "").strip()
+            if raw_dir:
+                _prune_directory_backups(
+                    _target_sync_dir(Path(raw_dir)), limit, exclude_name=exclude_name
+                )
+    except Exception:
+        pass
+
+
+def prune_auto_backups():
+    """Backward-compatible alias that enforces the global 5-backup retention limit."""
+    prune_backups()
+
+
+def create_backup(kind=KIND_MANUAL, prune=True):
     stamp = timezone.localtime().strftime("%Y%m%d-%H%M%S")
     target = backup_dir() / f"gamehub-{stamp}-{kind}.sqlite3"
     temp = target.with_suffix(".tmp")
@@ -86,6 +155,8 @@ def create_backup(kind=KIND_MANUAL):
         temp.unlink(missing_ok=True)
     if kind in (KIND_AUTO, KIND_MANUAL):
         sync_backup_to_folder(target)
+    if prune:
+        prune_backups()
     return target
 
 
@@ -270,6 +341,7 @@ def sync_backup_to_folder(source_path: Path, raise_on_error: bool = False):
             "last_sync_error": "",
         }
         flag.save(update_fields=["config"])
+        _prune_directory_backups(target_dir, max_backups_to_keep())
         return dest
     except OSError as exc:
         temp.unlink(missing_ok=True)
@@ -304,7 +376,7 @@ def restore_backup(name):
     """Replace the live database, first saving a copy of its current state."""
     path = resolve_backup(name)
     validate_backup(path)
-    safety_copy = create_backup(KIND_PRE_RESTORE)
+    safety_copy = create_backup(KIND_PRE_RESTORE, prune=False)
     connection.ensure_connection()
     source = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
     try:
@@ -315,13 +387,8 @@ def restore_backup(name):
         source.close()
     # An older backup may predate the current schema.
     call_command("migrate", interactive=False, verbosity=0)
+    prune_backups()
     return safety_copy
-
-
-def prune_auto_backups():
-    autos = [item for item in list_backups() if item["kind"] == KIND_AUTO]
-    for item in autos[settings.AUTO_BACKUP_KEEP:]:
-        (backup_dir() / item["name"]).unlink(missing_ok=True)
 
 
 def get_backup_schedule():

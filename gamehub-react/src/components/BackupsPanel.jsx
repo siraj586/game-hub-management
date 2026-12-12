@@ -117,6 +117,7 @@ const BackupsPanel = () => {
   const { showAlert, showConfirm, t } = useApp();
   const [backups, setBackups] = useState([]);
   const [directory, setDirectory] = useState('');
+  const [maxKeep, setMaxKeep] = useState(5);
   const [schedule, setSchedule] = useState(null);
   const [syncConfig, setSyncConfig] = useState(null);
   const [syncPathInput, setSyncPathInput] = useState('');
@@ -127,6 +128,7 @@ const BackupsPanel = () => {
     const { data } = await axios.get('/backups/');
     setBackups(data.backups);
     setDirectory(data.directory);
+    if (data.max_keep) setMaxKeep(data.max_keep);
     if (data.schedule) setSchedule(data.schedule);
     if (data.sync_folder) {
       setSyncConfig(data.sync_folder);
@@ -142,6 +144,7 @@ const BackupsPanel = () => {
         if (cancelled) return;
         setBackups(data.backups);
         setDirectory(data.directory);
+        if (data.max_keep) setMaxKeep(data.max_keep);
         if (data.schedule) setSchedule(data.schedule);
         if (data.sync_folder) {
           setSyncConfig(data.sync_folder);
@@ -361,7 +364,12 @@ const BackupsPanel = () => {
       <div className="rounded-xl p-4 border border-gray-200 dark:border-gray-700 space-y-3">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div className="min-w-0">
-            <h3 className="font-extrabold text-gray-800 dark:text-white text-base">{t('backups_title')}</h3>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="font-extrabold text-gray-800 dark:text-white text-base">{t('backups_title')}</h3>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                {t('backups_keep_limit').replace('{count}', maxKeep)}
+              </span>
+            </div>
             <p className="text-xs text-gray-400 mt-0.5 leading-relaxed">{t('backups_hint')}</p>
             {directory && (
               <p className="text-[11px] font-mono text-gray-400 mt-1 break-all" dir="ltr">{directory}</p>

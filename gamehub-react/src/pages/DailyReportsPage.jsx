@@ -23,11 +23,28 @@ const downloadBlob = (blob, filename) => {
   URL.revokeObjectURL(url);
 };
 
+const PAGE_SIZE = 20;
+
+const shiftDaysIso = (daysAgo) => {
+  const dt = new Date();
+  dt.setDate(dt.getDate() - daysAgo);
+  const offset = dt.getTimezoneOffset() * 60000;
+  return new Date(dt.getTime() - offset).toISOString().slice(0, 10);
+};
+
+const monthStartIso = () => {
+  const dt = new Date();
+  const offset = dt.getTimezoneOffset() * 60000;
+  return `${new Date(dt.getTime() - offset).toISOString().slice(0, 7)}-01`;
+};
+
 const DailyReportsPage = () => {
   const { currencySettings, baseCurrency, language, showAlert, t } = useApp();
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [reports, setReports] = useState([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState(null);
 
@@ -49,9 +66,16 @@ const DailyReportsPage = () => {
   useEffect(() => {
     let cancelled = false;
     axios
-      .get('/daily-reports/', { params: rangeParams() })
+      .get('/daily-reports/', { params: { ...rangeParams(), page, page_size: PAGE_SIZE } })
       .then(({ data }) => {
-        if (!cancelled) setReports(data.results ?? data);
+        if (cancelled) return;
+        if (Array.isArray(data)) {
+          setReports(data);
+          setTotalCount(data.length);
+        } else {
+          setReports(data.results ?? []);
+          setTotalCount(Number(data.count || 0));
+        }
       })
       .catch(() => {
         if (!cancelled) showAlert(t('reports_load_failed'), { title: t('dialog_error'), variant: 'danger' });
@@ -62,9 +86,17 @@ const DailyReportsPage = () => {
     return () => {
       cancelled = true;
     };
-    // showAlert and t change identity between renders; refetch only for a new range.
+    // showAlert and t change identity between renders; refetch only for a new range/page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rangeParams]);
+  }, [rangeParams, page]);
+
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+
+  const applyPreset = (nextStart, nextEnd) => {
+    setStart(nextStart);
+    setEnd(nextEnd);
+    setPage(1);
+  };
 
   const exportExcel = async () => {
     try {
@@ -136,34 +168,80 @@ const DailyReportsPage = () => {
         <p className="text-sm dark:text-gray-500 text-gray-400 mt-1">{t('daily_reports_subtitle')}</p>
       </div>
 
-      <div className="rounded-xl p-3 sm:p-4 dark:bg-gray-800/80 bg-white border dark:border-gray-700 border-gray-200 shadow-sm flex flex-wrap items-end gap-3">
-        <label className="block">
-          <span className="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">{t('report_from')}</span>
-          <input type="date" value={start} onChange={(event) => setStart(event.target.value)} className={inputClass} />
-        </label>
-        <label className="block">
-          <span className="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">{t('report_to')}</span>
-          <input type="date" value={end} onChange={(event) => setEnd(event.target.value)} className={inputClass} />
-        </label>
-        <div className="flex gap-2 ms-auto">
-          <button
-            type="button"
-            onClick={exportExcel}
-            disabled={reports.length === 0}
-            className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-bold transition disabled:opacity-50"
-          >
-            <i className="fas fa-file-excel me-2" />
-            {t('export_excel')}
-          </button>
-          <button
-            type="button"
-            onClick={exportPdf}
-            disabled={reports.length === 0}
-            className="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-sm font-bold transition disabled:opacity-50"
-          >
-            <i className="fas fa-file-pdf me-2" />
-            {t('export_pdf')}
-          </button>
+      <div className="rounded-xl p-3 sm:p-4 dark:bg-gray-800/80 bg-white border dark:border-gray-700 border-gray-200 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { label: t('last_7_days'), s: shiftDaysIso(7), e: shiftDaysIso(0) },
+            { label: t('last_30_days'), s: shiftDaysIso(30), e: shiftDaysIso(0) },
+            { label: t('this_month'), s: monthStartIso(), e: shiftDaysIso(0) },
+            { label: t('all_time'), s: '', e: '' },
+          ].map((preset) => {
+            const active = start === preset.s && end === preset.e;
+            return (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => applyPreset(preset.s, preset.e)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                  active
+                    ? 'bg-indigo-500 text-white border-indigo-500'
+                    : 'dark:bg-gray-900 bg-gray-50 dark:border-gray-700 border-gray-200 dark:text-gray-300 text-gray-600 hover:border-indigo-400'
+                }`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+          <span className="ms-auto text-xs font-bold text-gray-400">
+            {t('showing_count').replace('{count}', totalCount)}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="block">
+            <span className="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">{t('report_from')}</span>
+            <input
+              type="date"
+              value={start}
+              onChange={(event) => {
+                setStart(event.target.value);
+                setPage(1);
+              }}
+              className={inputClass}
+            />
+          </label>
+          <label className="block">
+            <span className="block text-[11px] font-semibold text-gray-500 dark:text-gray-400 mb-1">{t('report_to')}</span>
+            <input
+              type="date"
+              value={end}
+              onChange={(event) => {
+                setEnd(event.target.value);
+                setPage(1);
+              }}
+              className={inputClass}
+            />
+          </label>
+          <div className="flex gap-2 ms-auto">
+            <button
+              type="button"
+              onClick={exportExcel}
+              disabled={reports.length === 0}
+              className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-bold transition disabled:opacity-50"
+            >
+              <i className="fas fa-file-excel me-2" />
+              {t('export_excel')}
+            </button>
+            <button
+              type="button"
+              onClick={exportPdf}
+              disabled={reports.length === 0}
+              className="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-sm font-bold transition disabled:opacity-50"
+            >
+              <i className="fas fa-file-pdf me-2" />
+              {t('export_pdf')}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -245,6 +323,31 @@ const DailyReportsPage = () => {
             </tbody>
           </table>
         </div>
+        {totalPages > 1 && (
+          <div className="px-4 py-3 border-t dark:border-gray-700 border-gray-200 bg-gray-50/70 dark:bg-gray-900/50 flex items-center justify-between gap-3 flex-wrap">
+            <span className="text-xs font-bold text-gray-500 dark:text-gray-400">
+              {t('page_of').replace('{page}', page).replace('{total}', totalPages)}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={page <= 1 || loading}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-bold dark:text-gray-200 text-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-40 transition"
+              >
+                {t('previous_page')}
+              </button>
+              <button
+                type="button"
+                disabled={page >= totalPages || loading}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-bold dark:text-gray-200 text-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-40 transition"
+              >
+                {t('next_page')}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

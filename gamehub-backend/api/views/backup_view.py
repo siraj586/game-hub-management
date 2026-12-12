@@ -11,6 +11,7 @@ from api.backups import (
     get_backup_schedule,
     get_sync_folder_config,
     list_backups,
+    max_backups_to_keep,
     resolve_backup,
     restore_backup,
     set_backup_schedule,
@@ -42,6 +43,7 @@ class BackupListView(APIView):
                 "backups": list_backups(),
                 "sync_folder": get_sync_folder_config(),
                 "schedule": get_backup_schedule(),
+                "max_keep": max_backups_to_keep(),
             }
         )
 

@@ -255,7 +255,7 @@ SPECTACULAR_SETTINGS = {
 # Database backups. Point GAMEHUB_BACKUP_DIR at a USB or cloud-synced folder so a
 # copy survives if this disk fails.
 BACKUP_DIR = os.environ.get("GAMEHUB_BACKUP_DIR", str(BASE_DIR / "backups"))
-AUTO_BACKUP_KEEP = 30
+AUTO_BACKUP_KEEP = 5
 AUTO_BACKUP_ENABLED = (
     os.environ.get("GAMEHUB_AUTO_BACKUP", "True") == "True" and "test" not in sys.argv
 )

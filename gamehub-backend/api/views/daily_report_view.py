@@ -17,6 +17,7 @@ from api.currency import get_base_currency
 from api.models.core_model import DailyReport
 from api.models.gaming_model import Session
 from api.models.sales_model import Sale
+from api.pagination import StandardResultsSetPagination
 from .permissions_view import CanCloseShift, CanViewShiftReport, PermissionByActionMixin
 
 CENT = Decimal("0.01")
@@ -232,6 +233,7 @@ def sync_past_daily_reports():
 class DailyReportViewSet(PermissionByActionMixin, viewsets.ReadOnlyModelViewSet):
     serializer_class = DailyReportSerializer
     queryset = DailyReport.objects.all().order_by("-date")
+    pagination_class = StandardResultsSetPagination
     permission_action_map = {
         "list": [CanViewShiftReport],
         "retrieve": [CanViewShiftReport],
