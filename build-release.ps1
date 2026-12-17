@@ -95,7 +95,7 @@ Check-Exit 'Installing libraries into the package'
 
 Copy-Tree $Backend (Join-Path $Out 'app\backend') @(
     '/XD', 'venv', 'backups', '__pycache__', 'tests', 'scripts',
-    '/XF', 'db.sqlite3', '*.sqlite3', '.env', '.env.example', '*.pyc', 'schema.yml', '.gitignore', 'README.md'
+    '/XF', 'db.sqlite3', '*.sqlite3', '.env', '.env.example', '*.pyc', '.gitignore', 'README.md'
 )
 Copy-Tree (Join-Path $Frontend 'dist') (Join-Path $Out 'app\frontend') @()
 Copy-Item (Join-Path $Deploy 'gamehub.py') (Join-Path $Out 'app\gamehub.py')
