@@ -2,12 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  BASE_CURRENCY,
   SYP_CURRENCY,
   USD_CURRENCY,
   baseToComparison,
   canManageCurrencySettings,
-  comparisonToBase,
   convertMoney,
   formatCurrencyAmount,
   getBaseCurrency,
@@ -19,7 +17,7 @@ import {
 } from './currency.js';
 
 const enabledSettings = {
-  base_currency_code: BASE_CURRENCY,
+  base_currency_code: USD_CURRENCY,
   local_currency_enabled: true,
   local_currency_code: 'SYP',
   local_currency_name: 'Syrian Pound',
@@ -67,7 +65,6 @@ test('SYP base currency resolves comparison to USD and converts both directions'
     { code: 'USD', label: 'USD' },
   ]);
   assert.equal(baseToComparison(150000, sypBaseSettings), 10);
-  assert.equal(comparisonToBase(10, sypBaseSettings), 150000);
   assert.equal(convertMoney(150000, 'SYP', 'USD', sypBaseSettings), 10);
   assert.equal(convertMoney(10, 'USD', 'SYP', sypBaseSettings), 150000);
   assert.equal(formatCurrencyAmount(25000, 'SYP').endsWith(' SYP'), true);

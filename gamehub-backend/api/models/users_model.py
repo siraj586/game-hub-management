@@ -42,7 +42,6 @@ class StaffPermission(models.Model):
         "can_add_custom_item",
         "can_apply_discount",
         "can_view_shift_report",
-        "can_close_shift",
         "can_manage_inventory",
         "can_update_stock",
         "can_view_audit_logs",
@@ -59,7 +58,6 @@ class StaffPermission(models.Model):
     can_add_custom_item = models.BooleanField(default=False)
     can_apply_discount = models.BooleanField(default=False)
     can_view_shift_report = models.BooleanField(default=False)
-    can_close_shift = models.BooleanField(default=False)
     can_manage_inventory = models.BooleanField(default=False)
     can_update_stock = models.BooleanField(default=False)
     can_view_audit_logs = models.BooleanField(default=False)

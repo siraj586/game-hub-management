@@ -181,6 +181,41 @@ class CurrencySettingsTests(BaseAPITestCase):
         self.assertFalse(rate_res.data["can_change_base_currency"])
         self.assertEqual(Decimal(rate_res.data["local_units_per_usd"]), Decimal("16000.000000"))
 
+    def test_syp_bill_paid_in_usd_charges_the_exact_dollar_amount(self):
+        """1,380,000 SYP at 13,800 SYP/USD must be exactly $100.00, not $99.36."""
+        from api.models import InventoryCategory, InventoryItem, Sale
+
+        self.authenticate("owner")
+        res = self.client.patch(
+            self.url,
+            {
+                "base_currency_code": "SYP",
+                "local_currency_enabled": True,
+                "local_units_per_usd": "13800",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+        cat = InventoryCategory.objects.create(name="Cafe", code="CAFE")
+        item = InventoryItem.objects.create(
+            category=cat, name="Bundle", sale_price="1380000.00", quantity_in_stock=5
+        )
+        sale_res = self.client.post(
+            "/api/sales/",
+            {"items": [{"id": item.id, "quantity": 1}], "paymentCurrency": "USD"},
+            format="json",
+        )
+        self.assertEqual(sale_res.status_code, status.HTTP_201_CREATED)
+
+        sale = Sale.objects.get()
+        self.assertEqual(sale.paid_amount, Decimal("100.00"))
+        # Converting the paid dollars back with the frozen rate gives the bill again.
+        self.assertEqual(
+            (sale.paid_amount / sale.exchange_rate).quantize(Decimal("0.01")),
+            Decimal("1380000.00"),
+        )
+
     def test_full_syp_hall_end_to_end_flow_with_large_amounts(self):
         from api.business_day import business_today
         from api.models import InventoryItem, Sale, Session
@@ -304,19 +339,11 @@ class CurrencySettingsTests(BaseAPITestCase):
         self.assertEqual(ana_res.data["actualLocalReceived"], 0.0)
         self.assertEqual(ana_res.data["totalCost"], 18000.0)
 
-        # 7. Verify Daily Report close + export in SYP
-        today_str = business_today().isoformat()
-        close_res = self.client.post(
-            "/api/daily-reports/close_day/",
-            {"date": today_str, "counted_base": "95000.00"},
-            format="json",
-        )
-        self.assertEqual(close_res.status_code, status.HTTP_200_OK)
-        self.assertEqual(close_res.data["base_currency"], "SYP")
-        self.assertEqual(Decimal(close_res.data["total_revenue"]), Decimal("95000.00"))
-        self.assertEqual(Decimal(close_res.data["expected_base"]), Decimal("95000.00"))
-        self.assertEqual(Decimal(close_res.data["counted_base"]), Decimal("95000.00"))
-        self.assertEqual(Decimal(close_res.data["base_variance"]), Decimal("0.00"))
+        # 7. Verify the daily report figures + export in SYP
+        from api.views.daily_report_view import _day_figures
+        figures = _day_figures(business_today())
+        self.assertEqual(figures["total_revenue"], Decimal("95000.00"))
+        self.assertEqual(figures["actual_usd_received"], Decimal("95000.00"))
 
         export_res = self.client.get("/api/daily-reports/export/", {"lang": "ar"})
         self.assertEqual(export_res.status_code, status.HTTP_200_OK)

@@ -22,7 +22,6 @@ export const STAFF_PERMISSION_GROUPS = [
     title: 'Reports & Inventory',
     permissions: [
       ['can_view_shift_report', 'View shift reports'],
-      ['can_close_shift', 'Close shifts'],
       ['can_manage_inventory', 'Manage inventory'],
       ['can_update_stock', 'Update stock'],
       ['can_view_audit_logs', 'View audit logs'],

@@ -310,7 +310,7 @@ class ComplexEdgeCaseTests(BaseAPITestCase):
         )
 
     def test_5_business_day_2am_boundary_and_daily_report_revision_after_correction(self):
-        """2:30 AM session belongs to previous business day when start_hour=4; re-closing after correction stores revision."""
+        """2:30 AM session belongs to previous business day when start_hour=4; a later correction updates its automatic report."""
         bds = BusinessDaySettings.get_solo()
         bds.start_hour = 4
         bds.save()
@@ -340,22 +340,10 @@ class ComplexEdgeCaseTests(BaseAPITestCase):
         self.assertEqual(an_biz.data["completedRevenue"], 4.0)
         self.assertEqual(an_next.data["completedRevenue"], 0.0)
 
-        # Close biz_day with cash count = $5.00 (variance +$1.00)
-        close1 = self.client.post(
-            "/api/daily-reports/close_day/",
-            {"date": biz_day.isoformat(), "counted_usd": "5.00"},
-            format="json",
-        )
-        self.assertEqual(close1.status_code, status.HTTP_200_OK)
-        self.assertEqual(close1.data["usd_variance"], "1.00")
-
-        # Re-closing with zero changes returns 409 Conflict
-        dup_close = self.client.post(
-            "/api/daily-reports/close_day/",
-            {"date": biz_day.isoformat(), "counted_usd": "5.00"},
-            format="json",
-        )
-        self.assertEqual(dup_close.status_code, status.HTTP_409_CONFLICT)
+        # The automatic report files the session under biz_day
+        self.client.get("/api/daily-reports/")
+        self.assertEqual(DailyReport.objects.get(date=biz_day).total_revenue, Decimal("4.00"))
+        self.assertFalse(DailyReport.objects.filter(date=next_calendar_day).exists())
 
         # Owner corrects the session by adding 1 Cola ($2.00, cost $0.80)
         corr = self.client.post(
@@ -365,31 +353,11 @@ class ComplexEdgeCaseTests(BaseAPITestCase):
         )
         self.assertEqual(corr.status_code, status.HTTP_200_OK)
 
-        # Preview detects has_changes=True; re-closing records revision history!
-        prev = self.client.get("/api/daily-reports/preview/", {"date": biz_day.isoformat()})
-        self.assertTrue(prev.data["already_closed"])
-        self.assertTrue(prev.data["has_changes"])
-
-        close2 = self.client.post(
-            "/api/daily-reports/close_day/",
-            {"date": biz_day.isoformat(), "counted_usd": "6.00"},
-            format="json",
-        )
-        self.assertEqual(close2.status_code, status.HTTP_200_OK)
+        # The automatic report picks up the correction
+        self.client.get("/api/daily-reports/")
         report = DailyReport.objects.get(date=biz_day)
-        self.assertEqual(len(report.metadata.get("revisions", [])), 1)
-        self.assertEqual(report.metadata["revisions"][0]["total_revenue"], "4.00")
         self.assertEqual(report.total_revenue, Decimal("6.00"))
         self.assertEqual(report.total_cost, Decimal("0.80"))
-
-        # Future date close is rejected with 400
-        future_day = business_today() + timedelta(days=2)
-        bad_future = self.client.post(
-            "/api/daily-reports/close_day/",
-            {"date": future_day.isoformat()},
-            format="json",
-        )
-        self.assertEqual(bad_future.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_6_mixed_four_type_standalone_sale_and_delete_stock_integrity(self):
         """Single sale mixing tracked + made-to-order + custom(cost>0) + custom(cost=0) + delete restores ONLY tracked."""

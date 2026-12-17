@@ -198,64 +198,6 @@ class BulkSetupAndAnalyticsTests(BaseAPITestCase):
         bad_resp = self.client.get(self.analytics_url, {"source": "invalid"})
         self.assertEqual(bad_resp.status_code, status.HTTP_400_BAD_REQUEST)
 
-    def test_close_day_accepts_selected_date(self):
-        self.grant_staff_permission(can_close_shift=True)
-        self.authenticate('staff')
-        rt = ResourceType.objects.create(name="PC", code="PC_TYPE", prefix="PC", base_price=10.00)
-        ru = ResourceUnit.objects.create(resource_type=rt, code="PC-01")
-        selected_date = (business_today() - timedelta(days=1)).isoformat()
-
-        completed = Session.objects.create(customer_name="Done", resource_unit=ru)
-        completed.end_time = timezone.now() - timedelta(days=1)
-        completed.final_cost = 7
-        completed.save()
-
-        response = self.client.post(
-            "/api/daily-reports/close_day/",
-            {"date": selected_date},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["date"], selected_date)
-        self.assertEqual(response.data["revenue_sessions"], "7.00")
-        self.assertTrue(DailyReport.objects.filter(date=selected_date).exists())
-
-    def _create_ended_session(self, name, unit, end_time, final_cost=Decimal("7.00")):
-        session = Session.objects.create(customer_name=name, resource_unit=unit)
-        session.end_time = end_time
-        session.final_cost = final_cost
-        session.save()
-        return session
-
-    def test_close_day_hides_only_that_days_sessions_and_keeps_analytics(self):
-        self.authenticate('owner')
-        rt = ResourceType.objects.create(name="PC", code="PC_TYPE", prefix="PC", base_price=10.00)
-        ru = ResourceUnit.objects.create(resource_type=rt, code="PC-01")
-        closed = self._create_ended_session("Today", ru, timezone.now())
-        other_day = self._create_ended_session("Yesterday", ru, timezone.now() - timedelta(days=1))
-        running = Session.objects.create(customer_name="Running", resource_unit=ru)
-
-        response = self.client.post(
-            "/api/daily-reports/close_day/",
-            {"date": business_today().isoformat()},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        for session in (closed, other_day, running):
-            session.refresh_from_db()
-        self.assertTrue(closed.metadata.get("hidden_from_activity"))
-        self.assertFalse(other_day.metadata.get("hidden_from_activity"))
-        self.assertFalse(running.metadata.get("hidden_from_activity"))
-
-        sessions_response = self.client.get("/api/sessions/", {"page_size": 100})
-        listed = {s["id"]: s for s in sessions_response.data["results"]}
-        self.assertTrue(listed[closed.id]["metadata"]["hidden_from_activity"])
-
-        analytics = self.client.get(self.analytics_url, {"period": "today"})
-        self.assertEqual(analytics.data["completedRevenue"], 7.0)
-
     def test_monthly_expenses_are_deducted_from_monthly_net_profit(self):
         self.authenticate('owner')
         today = business_today()

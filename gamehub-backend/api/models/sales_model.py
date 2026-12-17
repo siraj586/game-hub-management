@@ -13,7 +13,7 @@ class Sale(models.Model):
     # Multi-Currency Accounting Fields — no default; view must supply explicitly
     payment_currency = models.CharField(max_length=3)
     paid_amount = models.DecimalField(max_digits=18, decimal_places=2, default=0)
-    exchange_rate = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True)
+    exchange_rate = models.DecimalField(max_digits=24, decimal_places=12, null=True, blank=True)
 
     @property
     def profit(self):

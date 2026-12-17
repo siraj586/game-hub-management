@@ -24,7 +24,7 @@ The system is currently designed for one game center, with simple workflows suit
 - USD base currency with optional SYP or LBP conversion support.
 - Audit logs for sensitive actions.
 - Business day with a configurable start hour, so late-night sessions stay on the same day.
-- Harvest Day with a cash count, a warning about running sessions, and report updates that keep earlier figures.
+- Automatic daily reports for every finished day, kept up to date when a session from that day is corrected.
 - Daily report history with Excel export.
 - Automatic daily database backups, plus manual backup, download and restore for the owner.
 - OpenAPI schema and Swagger/Redoc documentation.

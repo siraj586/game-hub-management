@@ -134,11 +134,6 @@ def prune_backups(keep=None, exclude_name=None):
         pass
 
 
-def prune_auto_backups():
-    """Backward-compatible alias that enforces the global 5-backup retention limit."""
-    prune_backups()
-
-
 def create_backup(kind=KIND_MANUAL, prune=True):
     stamp = timezone.localtime().strftime("%Y%m%d-%H%M%S")
     target = backup_dir() / f"gamehub-{stamp}-{kind}.sqlite3"
@@ -488,7 +483,6 @@ def run_daily_backup_if_due(force_check=False):
         )
         if not already_done:
             create_backup(KIND_AUTO)
-            prune_auto_backups()
             return True
         return False
     except Exception:

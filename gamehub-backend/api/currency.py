@@ -5,11 +5,11 @@ from django.core.exceptions import ValidationError
 from api.models import CurrencySettings
 
 
-BASE_CURRENCY = CurrencySettings.BASE_CURRENCY_CODE
 USD_CURRENCY = CurrencySettings.BASE_CURRENCY_USD
 SYP_CURRENCY = CurrencySettings.BASE_CURRENCY_SYP
 MONEY_QUANT = Decimal("0.01")
-RATE_QUANT = Decimal("0.000001")
+# 12 decimals: 1/13800 rounded to 6 decimals was off by up to 0.6% on USD payments.
+RATE_QUANT = Decimal("0.000000000001")
 
 
 def round_money(amount):
@@ -23,11 +23,6 @@ def get_currency_settings():
 def get_base_currency(settings=None):
     settings = settings or get_currency_settings()
     return (settings.base_currency_code or USD_CURRENCY).strip().upper()
-
-
-def get_comparison_currency(settings=None):
-    settings = settings or get_currency_settings()
-    return settings.comparison_currency_code
 
 
 def _normalize_currency(currency_code, default=USD_CURRENCY):
@@ -63,14 +58,6 @@ def base_to_comparison(amount, settings=None):
     if base == SYP_CURRENCY:
         return local_to_usd(amount, settings)
     return usd_to_local(amount, settings)
-
-
-def comparison_to_base(amount, settings=None):
-    settings = settings or get_currency_settings()
-    base = get_base_currency(settings)
-    if base == SYP_CURRENCY:
-        return usd_to_local(amount, settings)
-    return local_to_usd(amount, settings)
 
 
 def frozen_rate_for_currency(payment_currency, settings=None):
@@ -124,3 +111,19 @@ def convert_money(amount, from_currency, to_currency, settings=None):
         return local_to_usd(decimal_amount, settings)
 
     raise ValidationError("Unsupported currency conversion.")
+
+
+def amount_in_payment_currency(base_amount, payment_currency, rate, settings=None):
+    """What the customer pays in `payment_currency` for `base_amount`.
+
+    Converts with the configured rate directly instead of multiplying by the
+    rounded frozen rate, so a SYP bill paid in USD comes out exact.
+    """
+    base_amount = Decimal(str(base_amount or 0))
+    if rate == 1:
+        return round_money(base_amount)
+    settings = settings or get_currency_settings()
+    try:
+        return convert_money(base_amount, get_base_currency(settings), payment_currency, settings)
+    except ValidationError:
+        return round_money(base_amount * rate)

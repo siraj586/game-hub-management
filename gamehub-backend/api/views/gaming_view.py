@@ -13,6 +13,7 @@ from rest_framework.response import Response
 
 from api.business_day import business_today, day_bounds
 from api.currency import (
+    amount_in_payment_currency,
     convert_money,
     frozen_rate_for_currency,
     get_base_currency,
@@ -803,7 +804,9 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
             s.end_session(ref_time=now_ts)
             s.exchange_rate = rate
             s.original_payment_currency = payment_currency
-            s.original_payment_amount = round_money(s.final_cost * rate)
+            s.original_payment_amount = amount_in_payment_currency(
+                s.final_cost, payment_currency, rate, settings
+            )
             s.save(
                 update_fields=[
                     "discount",
@@ -1446,7 +1449,9 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
         session.exchange_rate = frozen_rate_for_currency(payment_currency, settings)
         session.original_payment_currency = payment_currency
         # Phase 6: server computes the paid amount from the frozen rate — never trust the client
-        session.original_payment_amount = round_money(session.final_cost * session.exchange_rate)
+        session.original_payment_amount = amount_in_payment_currency(
+            session.final_cost, payment_currency, session.exchange_rate, settings
+        )
         session.save(update_fields=["original_payment_currency", "original_payment_amount", "exchange_rate"])
 
         self._audit(

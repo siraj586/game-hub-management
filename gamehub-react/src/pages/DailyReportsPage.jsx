@@ -7,13 +7,6 @@ import { escapeHtml } from '../utils/helpers';
 const inputClass =
   'px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 dark:text-white text-sm';
 
-const varianceClass = (value) => {
-  if (value === null || value === undefined) return 'text-gray-400';
-  const amount = Number(value);
-  if (amount === 0) return 'text-emerald-500';
-  return amount < 0 ? 'text-red-500' : 'text-amber-500';
-};
-
 const downloadBlob = (blob, filename) => {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -262,11 +255,7 @@ const DailyReportsPage = () => {
                 </tr>
               )}
               {reports.map((report) => {
-                const countedVal = report.counted_base ?? report.counted_usd;
-                const varianceVal = report.base_variance ?? report.usd_variance;
-                const hasCashCount = countedVal !== null && countedVal !== undefined;
-                const hasSecondaryCash =
-                  Number(report.actual_local_received) > 0 || report.counted_local !== null;
+                const hasSecondaryCash = Number(report.actual_local_received) > 0;
                 return (
                 <Fragment key={report.id}>
                   <tr
@@ -285,34 +274,10 @@ const DailyReportsPage = () => {
                     <tr className="border-b dark:border-gray-700 border-gray-200 bg-gray-50 dark:bg-gray-900/40">
                       <td colSpan="7" className="px-4 py-3">
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-                          <DetailItem label={t('expected_cash')} value={fmtReport(report, report.expected_base ?? report.actual_usd_received)} />
-                          {hasCashCount && (
-                            <>
-                              <DetailItem label={t('counted_cash')} value={fmtReport(report, countedVal)} />
-                              <DetailItem
-                                label={t('cash_difference')}
-                                value={
-                                  <span className={varianceClass(varianceVal)}>
-                                    {varianceVal === null || varianceVal === undefined ? '—' : fmtReport(report, varianceVal)}
-                                  </span>
-                                }
-                              />
-                            </>
-                          )}
+                          <DetailItem label={t('expected_cash')} value={fmtReport(report, report.actual_usd_received)} />
                           {hasSecondaryCash && (
-                            <>
-                              <DetailItem label={`${t('expected_cash')} (${secondaryCode})`} value={fmtSecondary(report.actual_local_received)} />
-                              <DetailItem
-                                label={`${t('counted_cash')} (${secondaryCode})`}
-                                value={report.counted_local === null ? t('not_counted') : fmtSecondary(report.counted_local)}
-                              />
-                            </>
+                            <DetailItem label={`${t('expected_cash')} (${secondaryCode})`} value={fmtSecondary(report.actual_local_received)} />
                           )}
-                          <DetailItem label={t('running_at_close')} value={report.active_sessions_at_close} />
-                          <DetailItem
-                            label={t('report_updates')}
-                            value={report.metadata?.revisions?.length || 0}
-                          />
                         </div>
                       </td>
                     </tr>

@@ -17,7 +17,7 @@ It's built for a single game center and works offline on a local shop PC.
 - **POS and café**: sell items on their own or attach orders to a running session.
 - **Inventory**: stock levels, cost and selling price, low-stock levels. Stock updates automatically on sales and cancellations.
 - **Reports and analytics**: daily reports with Excel/PDF export, plus filters for today, yesterday, this week, this month, or a custom range. Monthly expenses are deducted from net profit.
-- **Harvest Day**: close out the business day with a cash count. The business day has a configurable start hour, so late-night sessions count toward the same day.
+- **Daily reports**: a report is created automatically for every finished day (midnight by default) and updates itself if a session from that day is corrected later.
 - **Currencies**: USD base with optional SYP or LBP conversion.
 - **Users and permissions**: owner and staff roles, self-service profile editing, permission-aware UI, and audit logs for sensitive actions.
 - **Backups**: automatic daily database backups, with manual backup, download, and restore.

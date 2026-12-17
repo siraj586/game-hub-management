@@ -7,6 +7,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
 from api.currency import (
+    amount_in_payment_currency,
     convert_money,
     frozen_rate_for_currency,
     get_base_currency,
@@ -231,7 +232,9 @@ class SaleViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
         sale.total_price = max(Decimal("0.00"), total_price)
         sale.total_cost = max(Decimal("0.00"), total_cost)
         # Phase 6: server computes paid_amount from frozen rate — never trust client value
-        sale.paid_amount = round_money(sale.total_price * exchange_rate)
+        sale.paid_amount = amount_in_payment_currency(
+            sale.total_price, payment_currency, exchange_rate, settings
+        )
         sale.save(update_fields=["total_price", "total_cost", "paid_amount"])
 
         # Build human-readable sold items text, e.g. "2x Coffee and 1x Water" or "Coffee"

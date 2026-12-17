@@ -1,7 +1,5 @@
-export const BASE_CURRENCY = 'USD';
 export const USD_CURRENCY = 'USD';
 export const SYP_CURRENCY = 'SYP';
-export const SUPPORTED_BASE_CURRENCIES = [USD_CURRENCY, SYP_CURRENCY];
 
 export const defaultCurrencySettings = {
   base_currency_code: USD_CURRENCY,
@@ -67,12 +65,6 @@ export const baseToComparison = (amount, settings = defaultCurrencySettings) => 
   if (!isLocalCurrencyEnabled(settings)) return null;
   const base = getBaseCurrency(settings);
   return base === SYP_CURRENCY ? localToUsd(amount, settings) : usdToLocal(amount, settings);
-};
-
-export const comparisonToBase = (amount, settings = defaultCurrencySettings) => {
-  if (!isLocalCurrencyEnabled(settings)) return null;
-  const base = getBaseCurrency(settings);
-  return base === SYP_CURRENCY ? usdToLocal(amount, settings) : localToUsd(amount, settings);
 };
 
 export const convertMoney = (

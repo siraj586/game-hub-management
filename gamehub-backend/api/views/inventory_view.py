@@ -52,8 +52,6 @@ class InventoryItemViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
             return queryset
         return queryset.filter(is_active=True)
 
-    
-
     def perform_update(self, serializer):
         old_obj = self.get_object()
         old_price = old_obj.sale_price

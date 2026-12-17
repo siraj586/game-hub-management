@@ -1,16 +1,14 @@
 from decimal import Decimal
 from io import BytesIO
 
-from django.db import transaction
 from django.http import HttpResponse
 from django.utils.dateparse import parse_date
 from django.utils.timezone import now
 from openpyxl import Workbook
 from openpyxl.styles import Font
-from rest_framework import serializers, status, viewsets
+from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
-from rest_framework.response import Response
 
 from api.business_day import business_date_of, business_today, day_bounds, get_start_hour
 from api.currency import get_base_currency
@@ -18,7 +16,7 @@ from api.models.core_model import DailyReport
 from api.models.gaming_model import Session
 from api.models.sales_model import Sale
 from api.pagination import StandardResultsSetPagination
-from .permissions_view import CanCloseShift, CanViewShiftReport, PermissionByActionMixin
+from .permissions_view import CanViewShiftReport, PermissionByActionMixin
 
 CENT = Decimal("0.01")
 
@@ -42,26 +40,12 @@ EXPORT_COLUMNS = (
     ("total_cost", "Total cost", "إجمالي التكلفة"),
     ("net_profit", "Net profit", "صافي الربح"),
     ("actual_usd_received", "Expected USD", "الدولار المتوقع"),
-    ("counted_usd", "Counted USD", "الدولار المعدود"),
-    ("usd_variance", "USD difference", "فرق الدولار"),
     ("actual_local_received", "Expected local", "المحلي المتوقع"),
-    ("counted_local", "Counted local", "المحلي المعدود"),
-    ("local_variance", "Local difference", "فرق المحلي"),
-    ("active_sessions_at_close", "Running at close", "جلسات شغالة عند الإغلاق"),
 )
-
-
-def _variance(counted, expected):
-    return None if counted is None else counted - expected
 
 
 class DailyReportSerializer(serializers.ModelSerializer):
     base_currency = serializers.SerializerMethodField()
-    usd_variance = serializers.SerializerMethodField()
-    local_variance = serializers.SerializerMethodField()
-    base_variance = serializers.SerializerMethodField()
-    expected_base = serializers.SerializerMethodField()
-    counted_base = serializers.SerializerMethodField()
     is_locked = serializers.SerializerMethodField()
     closed_by = serializers.SerializerMethodField()
 
@@ -72,46 +56,11 @@ class DailyReportSerializer(serializers.ModelSerializer):
     def get_base_currency(self, obj):
         return (obj.metadata or {}).get("base_currency") or get_base_currency()
 
-    def get_usd_variance(self, obj):
-        value = _variance(obj.counted_usd, obj.actual_usd_received)
-        return None if value is None else str(value)
-
-    def get_base_variance(self, obj):
-        return self.get_usd_variance(obj)
-
-    def get_expected_base(self, obj):
-        return str(obj.actual_usd_received)
-
-    def get_counted_base(self, obj):
-        return None if obj.counted_usd is None else str(obj.counted_usd)
-
-    def get_local_variance(self, obj):
-        value = _variance(obj.counted_local, obj.actual_local_received)
-        return None if value is None else str(value)
-
     def get_is_locked(self, obj):
         return bool(obj.metadata.get("locked_at"))
 
     def get_closed_by(self, obj):
         return obj.metadata.get("closed_by") or obj.metadata.get("generated_by")
-
-
-class CloseDaySerializer(serializers.Serializer):
-    date = serializers.DateField()
-    counted_base = serializers.DecimalField(
-        max_digits=18, decimal_places=2, min_value=Decimal("0"), required=False, allow_null=True
-    )
-    counted_usd = serializers.DecimalField(
-        max_digits=18, decimal_places=2, min_value=Decimal("0"), required=False, allow_null=True
-    )
-    counted_local = serializers.DecimalField(
-        max_digits=18, decimal_places=2, min_value=Decimal("0"), required=False, allow_null=True
-    )
-
-    def validate(self, attrs):
-        if attrs.get("counted_usd") is None and attrs.get("counted_base") is not None:
-            attrs["counted_usd"] = attrs["counted_base"]
-        return attrs
 
 
 def _is_known(payment_currency, exchange_rate):
@@ -209,7 +158,6 @@ def sync_past_daily_reports():
         if report is None:
             DailyReport.objects.create(
                 date=target_date,
-                active_sessions_at_close=0,
                 metadata={
                     "auto_closed": True,
                     "locked_at": now().isoformat(),
@@ -238,8 +186,6 @@ class DailyReportViewSet(PermissionByActionMixin, viewsets.ReadOnlyModelViewSet)
         "list": [CanViewShiftReport],
         "retrieve": [CanViewShiftReport],
         "export": [CanViewShiftReport],
-        "preview": [CanCloseShift],
-        "close_day": [CanCloseShift],
     }
 
     def get_queryset(self):
@@ -258,92 +204,6 @@ class DailyReportViewSet(PermissionByActionMixin, viewsets.ReadOnlyModelViewSet)
         return super().list(request, *args, **kwargs)
 
     @action(detail=False, methods=["get"])
-    def preview(self, request):
-        """What closing a day would record, without changing anything."""
-        target_date = parse_date(request.query_params.get("date") or "") or business_today()
-
-        figures = _day_figures(target_date)
-        report = DailyReport.objects.filter(date=target_date).first()
-        is_closed = bool(report and report.metadata.get("locked_at"))
-        running = Session.objects.filter(end_time__isnull=True).select_related("resource_unit")
-        base_currency = get_base_currency()
-        return Response(
-            {
-                "date": target_date.isoformat(),
-                "base_currency": base_currency,
-                **{key: str(value) for key, value in figures.items()},
-                "expected_base": str(figures["actual_usd_received"]),
-                "already_closed": is_closed,
-                "has_changes": is_closed and _figures_changed(report, figures),
-                "counted_base": str(report.counted_usd) if report and report.counted_usd is not None else None,
-                "counted_usd": str(report.counted_usd) if report and report.counted_usd is not None else None,
-                "counted_local": str(report.counted_local) if report and report.counted_local is not None else None,
-                "running_sessions": [
-                    {"id": s.id, "name": s.customer_name, "stationId": s.resource_unit.code}
-                    for s in running
-                ],
-            }
-        )
-
-    @action(detail=False, methods=["post"])
-    def close_day(self, request):
-        payload = CloseDaySerializer(data=request.data)
-        payload.is_valid(raise_exception=True)
-        target_date = payload.validated_data["date"]
-        if target_date > business_today():
-            raise ValidationError({"date": "This day has not happened yet."})
-
-        with transaction.atomic():
-            report, created = DailyReport.objects.select_for_update().get_or_create(
-                date=target_date
-            )
-            figures = _day_figures(target_date)
-            was_locked = not created and bool(report.metadata.get("locked_at"))
-            counted = {
-                field: payload.validated_data[field]
-                for field in ("counted_usd", "counted_local")
-                if payload.validated_data.get(field) is not None
-            }
-            cash_changed = any(getattr(report, f) != v for f, v in counted.items())
-
-            Session.hide_from_activity(_day_sessions(target_date))
-
-            if was_locked and not cash_changed and not _figures_changed(report, figures):
-                return Response(
-                    {
-                        "detail": "This day is already closed and nothing has changed.",
-                        "date": target_date.isoformat(),
-                    },
-                    status=status.HTTP_409_CONFLICT,
-                )
-
-            meta = dict(report.metadata or {})
-            if was_locked:
-                # Keep what the report said before late sessions or corrections updated it.
-                meta["revisions"] = [
-                    *meta.get("revisions", []),
-                    {
-                        "replaced_at": now().isoformat(),
-                        "closed_by": meta.get("closed_by"),
-                        "locked_at": meta.get("locked_at"),
-                        "counted_usd": str(report.counted_usd) if report.counted_usd is not None else None,
-                        "counted_local": str(report.counted_local) if report.counted_local is not None else None,
-                        **{field: str(getattr(report, field)) for field in FIGURE_FIELDS},
-                    },
-                ]
-            meta["locked_at"] = now().isoformat()
-            meta["closed_by"] = request.user.username
-            meta["base_currency"] = get_base_currency()
-
-            for field, value in {**figures, **counted}.items():
-                setattr(report, field, value)
-            report.active_sessions_at_close = Session.objects.filter(end_time__isnull=True).count()
-            report.metadata = meta
-            report.save()
-
-        return Response(self.get_serializer(report).data, status=status.HTTP_200_OK)
-
-    @action(detail=False, methods=["get"])
     def export(self, request):
         sync_past_daily_reports()
         arabic = request.query_params.get("lang") == "ar"
@@ -352,14 +212,8 @@ class DailyReportViewSet(PermissionByActionMixin, viewsets.ReadOnlyModelViewSet)
         columns = tuple(
             (
                 key,
-                f"Expected {base_currency}" if key == "actual_usd_received"
-                else f"Counted {base_currency}" if key == "counted_usd"
-                else f"{base_currency} difference" if key == "usd_variance"
-                else en_label,
-                f"المتوقع ({base_ar})" if key == "actual_usd_received"
-                else f"المعدود ({base_ar})" if key == "counted_usd"
-                else f"الفرق ({base_ar})" if key == "usd_variance"
-                else ar_label,
+                f"Expected {base_currency}" if key == "actual_usd_received" else en_label,
+                f"المتوقع ({base_ar})" if key == "actual_usd_received" else ar_label,
             )
             for key, en_label, ar_label in EXPORT_COLUMNS
         )
@@ -375,7 +229,7 @@ class DailyReportViewSet(PermissionByActionMixin, viewsets.ReadOnlyModelViewSet)
         for row in self.get_serializer(self.get_queryset(), many=True).data:
             sheet.append(
                 [
-                    row[key] if key in ("date", "active_sessions_at_close") or row[key] is None
+                    row[key] if key == "date" or row[key] is None
                     else float(row[key])
                     for key, _, _ in columns
                 ]

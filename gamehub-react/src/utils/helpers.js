@@ -1,5 +1,3 @@
-import { formatCurrencyAmount } from './currency.js';
-
 export const formatDuration = (minutes) => {
   if (!minutes && minutes !== 0) return "0h 0m";
   const hrs = Math.floor(minutes / 60);
@@ -15,8 +13,6 @@ export const formatRemaining = (ms) => {
   const secs = totalSec % 60;
   return `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 };
-
-export const formatMoney = (value, currency = 'USD') => formatCurrencyAmount(value, currency);
 
 export const formatSessionNumber = (session) => {
   if (!session) return '';
@@ -143,14 +139,6 @@ export const getDeviceColorTone = (value = '', darkMode = false, customColor = '
   };
 };
 
-export const getLiveCost = (session, refDate = new Date()) => {
-  if (session.sessionType === 'PRE' && session.durationHours) {
-    return (session.durationHours * session.pricePerHour) + (session.ordersCost || 0);
-  }
-  const activeMs = getActiveDurationMs(session, refDate);
-  return ((activeMs / (1000 * 3600)) * session.pricePerHour) + (session.ordersCost || 0);
-};
-
 export const getRevenueTrend = (todayRev = 0, yesterdayRev = 0) => {
   if (yesterdayRev === 0) {
     if (todayRev > 0) return { text: "+100% vs yesterday", up: true };
@@ -159,10 +147,6 @@ export const getRevenueTrend = (todayRev = 0, yesterdayRev = 0) => {
   const percent = Math.round(((todayRev - yesterdayRev) / yesterdayRev) * 100);
   const sign = percent >= 0 ? '+' : '';
   return { text: `${sign}${percent}% vs yesterday`, up: percent >= 0 };
-};
-
-export const getActiveCountByType = (sessions, deviceType) => {
-  return sessions.filter(s => !s.endTime && s.deviceType === deviceType).length;
 };
 
 export const playAlertSound = () => {

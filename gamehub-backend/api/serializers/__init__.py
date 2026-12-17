@@ -11,7 +11,6 @@ from .inventory_serializer import InventoryCategorySerializer, InventoryItemSeri
 from .gaming_serializer import SessionOrderSerializer, SessionSerializer, SessionCreateSerializer
 from .sales_serializer import SaleItemSerializer, SaleSerializer
 from .audit_serializer import AuditLogSerializer
-from .reporting_serializer import DailyReportSerializer
 
 __all__ = [
     "UserSerializer",
@@ -31,5 +30,4 @@ __all__ = [
     "SaleItemSerializer",
     "SaleSerializer",
     "AuditLogSerializer",
-    "DailyReportSerializer",
 ]

@@ -15,7 +15,6 @@ class FeatureFlag(models.Model):
 class CurrencySettings(models.Model):
     BASE_CURRENCY_USD = "USD"
     BASE_CURRENCY_SYP = "SYP"
-    BASE_CURRENCY_CODE = BASE_CURRENCY_USD
     BASE_CURRENCY_CHOICES = (
         (BASE_CURRENCY_USD, "USD"),
         (BASE_CURRENCY_SYP, "SYP"),
@@ -70,11 +69,6 @@ class DailyReport(models.Model):
     actual_local_received = models.DecimalField(max_digits=18, decimal_places=2, default=0)
     
     net_profit = models.DecimalField(max_digits=18, decimal_places=2, default=0)
-    active_sessions_at_close = models.IntegerField(default=0)
-
-    # Cash physically counted at closing; null when it was not counted.
-    counted_usd = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
-    counted_local = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
     
     created_at = models.DateTimeField(auto_now_add=True)
     metadata = models.JSONField(default=dict, blank=True)

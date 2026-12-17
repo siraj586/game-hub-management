@@ -34,7 +34,7 @@ class Session(models.Model):
     original_payment_amount = models.DecimalField(
         max_digits=18, decimal_places=2, null=True, blank=True
     )
-    exchange_rate = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True)
+    exchange_rate = models.DecimalField(max_digits=24, decimal_places=12, null=True, blank=True)
     duration_hours = models.DecimalField(
         max_digits=6, decimal_places=2, null=True, blank=True
     )

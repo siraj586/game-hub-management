@@ -115,10 +115,6 @@ class CanViewShiftReport(HasStaffPermission):
     permission_name = "can_view_shift_report"
 
 
-class CanCloseShift(HasStaffPermission):
-    permission_name = "can_close_shift"
-
-
 class CanManageInventory(HasStaffPermission):
     permission_name = "can_manage_inventory"
 

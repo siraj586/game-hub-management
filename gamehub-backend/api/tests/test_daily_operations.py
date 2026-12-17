@@ -17,7 +17,6 @@ from api.models import AuditLog, ResourceType, ResourceUnit, Session, User
 from api.models.core_model import BusinessDaySettings, DailyReport
 from .base import BaseAPITestCase
 
-CLOSE_URL = "/api/daily-reports/close_day/"
 
 
 class SessionFixtureMixin:
@@ -191,82 +190,28 @@ class BusinessDayTests(SessionFixtureMixin, BaseAPITestCase):
         self.assertEqual(BusinessDaySettings.get_solo().start_hour, 6)
 
 
-class HarvestTests(SessionFixtureMixin, BaseAPITestCase):
+class DailyReportTests(SessionFixtureMixin, BaseAPITestCase):
     def setUp(self):
         super().setUp()
         self.authenticate("owner")
         self.unit = self.make_unit()
-        self.today = business_today().isoformat()
+        self.yesterday = (business_today() - timedelta(days=1)).isoformat()
 
-    def close(self, **extra):
-        return self.client.post(CLOSE_URL, {"date": self.today, **extra}, format="json")
+    def test_late_correction_updates_the_automatic_report(self):
+        self.make_ended(self.unit, timezone.now() - timedelta(days=1), cost="10.00")
+        self.client.get("/api/daily-reports/")
+        self.assertEqual(DailyReport.objects.get(date=self.yesterday).total_revenue, Decimal("10.00"))
 
-    def test_cash_count_records_the_difference(self):
-        self.make_ended(self.unit, timezone.now(), cost="10.00")
-
-        response = self.close(counted_usd="8.50")
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["actual_usd_received"], "10.00")
-        self.assertEqual(response.data["counted_usd"], "8.50")
-        self.assertEqual(response.data["usd_variance"], "-1.50")
-        self.assertIsNone(response.data["local_variance"])
-        self.assertEqual(response.data["closed_by"], "owner")
-
-    def test_negative_cash_count_is_rejected(self):
-        self.assertEqual(self.close(counted_usd="-1").status_code, status.HTTP_400_BAD_REQUEST)
-
-    def test_future_day_cannot_be_closed(self):
-        tomorrow = (business_today() + timedelta(days=1)).isoformat()
-        response = self.client.post(CLOSE_URL, {"date": tomorrow}, format="json")
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertFalse(DailyReport.objects.filter(date=tomorrow).exists())
-
-    def test_closing_again_without_changes_is_a_conflict(self):
-        self.make_ended(self.unit, timezone.now())
-        self.assertEqual(self.close().status_code, status.HTTP_200_OK)
-        self.assertEqual(self.close().status_code, status.HTTP_409_CONFLICT)
-
-    def test_late_session_updates_report_and_keeps_the_old_figures(self):
-        self.make_ended(self.unit, timezone.now(), cost="10.00")
-        self.close(counted_usd="10.00")
-
-        late = self.make_ended(self.unit, timezone.now(), cost="5.00")
-        preview = self.client.get("/api/daily-reports/preview/", {"date": self.today})
-        self.assertTrue(preview.data["already_closed"])
-        self.assertTrue(preview.data["has_changes"])
-        self.assertEqual(preview.data["total_revenue"], "15.00")
-
-        response = self.close(counted_usd="15.00")
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["total_revenue"], "15.00")
-        self.assertEqual(response.data["usd_variance"], "0.00")
-        revisions = response.data["metadata"]["revisions"]
-        self.assertEqual(len(revisions), 1)
-        self.assertEqual(revisions[0]["total_revenue"], "10.00")
-        late.refresh_from_db()
-        self.assertTrue(late.metadata.get("hidden_from_activity"))
-
-    def test_preview_warns_about_running_sessions_and_changes_nothing(self):
-        running = Session.objects.create(customer_name="Running", resource_unit=self.unit)
-
-        response = self.client.get("/api/daily-reports/preview/", {"date": self.today})
-
-        self.assertEqual(
-            response.data["running_sessions"],
-            [{"id": running.id, "name": "Running", "stationId": "PC-01"}],
-        )
-        self.assertFalse(response.data["already_closed"])
-        self.assertFalse(DailyReport.objects.exists())
+        self.make_ended(self.unit, timezone.now() - timedelta(days=1), cost="5.00")
+        self.client.get("/api/daily-reports/")
+        self.assertEqual(DailyReport.objects.get(date=self.yesterday).total_revenue, Decimal("15.00"))
 
     def test_export_is_a_workbook_in_the_requested_range(self):
-        self.make_ended(self.unit, timezone.now(), cost="10.00")
-        self.close(counted_usd="9.00")
+        self.make_ended(self.unit, timezone.now() - timedelta(days=1), cost="10.00")
         DailyReport.objects.create(date=business_today() - timedelta(days=30))
 
         response = self.client.get(
-            "/api/daily-reports/export/", {"start": self.today, "lang": "ar"}
+            "/api/daily-reports/export/", {"start": self.yesterday, "lang": "ar"}
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -275,13 +220,25 @@ class HarvestTests(SessionFixtureMixin, BaseAPITestCase):
         self.assertTrue(sheet.sheet_view.rightToLeft)
         self.assertEqual(rows[0][0], "التاريخ")
         self.assertEqual(len(rows), 2)
-        self.assertEqual(rows[1][0], self.today)
+        self.assertEqual(rows[1][0], self.yesterday)
         self.assertEqual(rows[1][3], 10.0)
-        self.assertEqual(rows[1][8], -1.0)
+        self.assertEqual(len(rows[0]), 8)
+
+    def test_manual_day_close_endpoints_are_gone(self):
+        # The router now reads "close_day" as a report id, which only allows GET.
+        self.assertEqual(
+            self.client.post("/api/daily-reports/close_day/", {"date": self.yesterday}).status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+        self.assertFalse(DailyReport.objects.exists())
+        self.assertEqual(
+            self.client.get("/api/daily-reports/preview/").status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
 
     def test_reports_require_permission(self):
         self.authenticate("staff")
-        for url in ("/api/daily-reports/export/", "/api/daily-reports/preview/"):
+        for url in ("/api/daily-reports/", "/api/daily-reports/export/"):
             self.assertEqual(self.client.get(url).status_code, status.HTTP_403_FORBIDDEN)
 
 
