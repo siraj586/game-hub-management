@@ -15,6 +15,7 @@ from rest_framework.test import APITransactionTestCase
 from api.business_day import business_date_of, business_today, day_bounds
 from api.models import AuditLog, ResourceType, ResourceUnit, Session, User
 from api.models.core_model import BusinessDaySettings, DailyReport
+from api.views.daily_report_view import sync_past_daily_reports
 from .base import BaseAPITestCase
 
 
@@ -223,6 +224,38 @@ class DailyReportTests(SessionFixtureMixin, BaseAPITestCase):
         self.assertEqual(rows[1][0], self.yesterday)
         self.assertEqual(rows[1][3], 10.0)
         self.assertEqual(len(rows[0]), 8)
+
+    def test_report_drops_to_zero_when_the_days_activity_is_deleted(self):
+        session = self.make_ended(self.unit, timezone.now() - timedelta(days=1), cost="10.00")
+        sync_past_daily_reports()
+        session.delete()
+
+        sync_past_daily_reports()
+
+        report = DailyReport.objects.get(date=self.yesterday)
+        self.assertEqual(report.total_revenue, Decimal("0.00"))
+        self.assertEqual(report.actual_usd_received, Decimal("0.00"))
+
+    def test_unchanged_reports_are_not_rewritten(self):
+        self.make_ended(self.unit, timezone.now() - timedelta(days=1), cost="10.00")
+        sync_past_daily_reports()
+        locked_at = DailyReport.objects.get(date=self.yesterday).metadata["locked_at"]
+
+        sync_past_daily_reports()
+
+        self.assertEqual(DailyReport.objects.get(date=self.yesterday).metadata["locked_at"], locked_at)
+
+    def test_sync_query_count_does_not_grow_with_the_number_of_days(self):
+        for days_ago in range(1, 31):
+            session = self.make_ended(self.unit, timezone.now() - timedelta(days=days_ago), cost="5.00")
+            session.orders.create(item_name="Cola", quantity=2, unit_price=1, unit_cost=Decimal("0.40"), total_price=2)
+        sync_past_daily_reports()
+        self.assertEqual(DailyReport.objects.count(), 30)
+        self.assertEqual(DailyReport.objects.get(date=self.yesterday).orders_cost, Decimal("0.80"))
+
+        # Settings lookups + 3 data queries + existing reports; nothing to write.
+        with self.assertNumQueries(7):
+            sync_past_daily_reports()
 
     def test_manual_day_close_endpoints_are_gone(self):
         # The router now reads "close_day" as a report id, which only allows GET.
