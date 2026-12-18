@@ -1647,13 +1647,28 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
+        # Optional "quantity": take back only some units of this order line.
+        raw_quantity = request.data.get("quantity")
+        if raw_quantity in (None, ""):
+            remove_quantity = order.quantity
+        else:
+            try:
+                remove_quantity = int(raw_quantity)
+            except (TypeError, ValueError):
+                remove_quantity = 0
+            if remove_quantity < 1 or remove_quantity > order.quantity:
+                return Response(
+                    {"error": f"Quantity must be between 1 and {order.quantity}."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
         stock_after = None
         if order.inventory_item:
             inventory_item = InventoryItem.objects.select_for_update().get(
                 id=order.inventory_item.id
             )
             if inventory_item.track_stock:
-                inventory_item.quantity_in_stock += order.quantity
+                inventory_item.quantity_in_stock += remove_quantity
                 inventory_item.save(update_fields=["quantity_in_stock"])
                 stock_after = inventory_item.quantity_in_stock
 
@@ -1665,11 +1680,15 @@ class SessionViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
                 "session_id": session.id,
                 "order_id": order.id,
                 "inventory_item_id": order.inventory_item_id,
-                "quantity": order.quantity,
+                "quantity": remove_quantity,
                 "stock_after": stock_after,
             },
         )
-        order.delete()
+        if remove_quantity < order.quantity:
+            order.quantity -= remove_quantity
+            order.save(update_fields=["quantity", "total_price"])
+        else:
+            order.delete()
         session = self.get_queryset().get(id=session.id)
         return Response(self.get_serializer(session).data)
 

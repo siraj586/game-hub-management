@@ -6,6 +6,7 @@ import {
   formatSessionCustomer,
   formatSessionNumber,
   getRevenueTrend,
+  groupOrders,
 } from '../utils/helpers';
 import {
   baseToComparison,
@@ -571,27 +572,27 @@ const AnalyticsPage = () => {
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {/* Tracked Packaged Inventory Box */}
-              <div className="rounded-xl border dark:border-indigo-500/30 border-indigo-200 bg-indigo-500/5 p-4 space-y-3">
+              <div className="rounded-xl border dark:border-indigo-500/30 border-indigo-200 bg-indigo-500/5 p-4 flex flex-col gap-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-black text-indigo-600 dark:text-indigo-300 flex items-center gap-1.5">
                     <i className="fas fa-box" />
                     {t('tracked_products_title')}
                   </span>
                 </div>
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="rounded-lg dark:bg-gray-900/60 bg-white p-2.5 border dark:border-gray-700/60 border-gray-200">
+                <div className="grid grid-cols-3 gap-2 text-center flex-1">
+                  <div className="rounded-lg dark:bg-gray-900/60 bg-white p-2.5 border dark:border-gray-700/60 border-gray-200 flex flex-col justify-center">
                     <p className="text-[10px] font-bold uppercase text-gray-400">{t('revenue')}</p>
                     <p className="text-sm sm:text-base font-black text-emerald-500 font-mono mt-0.5">
                       {formatUsd(activeAnalytics?.trackedSalesRevenue || 0)}
                     </p>
                   </div>
-                  <div className="rounded-lg dark:bg-gray-900/60 bg-white p-2.5 border dark:border-gray-700/60 border-gray-200">
+                  <div className="rounded-lg dark:bg-gray-900/60 bg-white p-2.5 border dark:border-gray-700/60 border-gray-200 flex flex-col justify-center">
                     <p className="text-[10px] font-bold uppercase text-gray-400">{t('capital')}</p>
                     <p className="text-sm sm:text-base font-black text-rose-500 font-mono mt-0.5">
                       {formatUsd(activeAnalytics?.trackedSalesCost || 0)}
                     </p>
                   </div>
-                  <div className="rounded-lg dark:bg-gray-900/60 bg-white p-2.5 border dark:border-gray-700/60 border-gray-200">
+                  <div className="rounded-lg dark:bg-gray-900/60 bg-white p-2.5 border dark:border-gray-700/60 border-gray-200 flex flex-col justify-center">
                     <p className="text-[10px] font-bold uppercase text-gray-400">{t('tracked_net_profit')}</p>
                     <p className="text-sm sm:text-base font-black text-indigo-500 font-mono mt-0.5">
                       {formatUsd(activeAnalytics?.trackedSalesProfit || 0)}
@@ -650,7 +651,7 @@ const AnalyticsPage = () => {
         )}
 
       {/* ── Daily breakdown + Day detail ── */}
-      <div className="grid grid-cols-1 xl:grid-cols-[0.95fr_1.05fr] gap-4">
+      <div className="grid grid-cols-1 gap-4">
 
         {/* Daily breakdown table */}
         <div className="rounded-xl p-4 sm:p-5 dark:bg-gray-800/80 bg-white border dark:border-gray-700 border-gray-200 shadow-sm flex flex-col gap-4">
@@ -842,7 +843,7 @@ const AnalyticsPage = () => {
 
           {/* Sessions tab */}
           {effectiveDetailTab === 'sessions' && (
-            <div className="overflow-x-auto rounded-lg border dark:border-gray-700 border-gray-200">
+            <div className="overflow-auto max-h-[19rem] rounded-lg border dark:border-gray-700 border-gray-200">
               {visibleDetailSessions.length === 0 ? (
                 <div className="py-10 text-center text-sm text-gray-500">
                   <i className="fas fa-gamepad text-2xl mb-2 block opacity-30" />
@@ -851,7 +852,7 @@ const AnalyticsPage = () => {
               ) : (
                 <>
                 <table className="min-w-full text-xs">
-                  <thead className="dark:bg-gray-900 bg-gray-100 dark:text-gray-400 text-gray-600 uppercase tracking-wide">
+                  <thead className="sticky top-0 z-10 dark:bg-gray-900 bg-gray-100 dark:text-gray-400 text-gray-600 uppercase tracking-wide">
                     <tr>
                       <th className="px-3 py-2.5 text-left">{t('customer')}</th>
                       <th className="px-3 py-2.5 text-left hidden sm:table-cell">{t('station')}</th>
@@ -958,17 +959,17 @@ const AnalyticsPage = () => {
                                       {t('products')}
                                     </div>
                                     <div className="space-y-1.5">
-                                      {session.orders.map((order) => (
+                                      {groupOrders(session.orders).map((group) => (
                                         <div
-                                          key={order.id}
+                                          key={group.key}
                                           className="flex justify-between items-center text-xs"
                                         >
                                           <span className="dark:text-gray-300 text-gray-700">
-                                            {order.quantity}× {order.name}
-                                            {order.note ? <span className="text-gray-400 ms-1">({order.note})</span> : null}
+                                            {group.quantity}× {group.name}
+                                            {group.note ? <span className="text-gray-400 ms-1">({group.note})</span> : null}
                                           </span>
                                           <span className="font-bold text-emerald-500">
-                                            {formatUsd(order.totalPrice)}
+                                            {formatUsd(group.total)}
                                           </span>
                                         </div>
                                       ))}
@@ -1019,13 +1020,13 @@ const AnalyticsPage = () => {
               ) : (
                 <>
                   {filteredDetailSales.length > 0 && (
-                    <div className="overflow-x-auto rounded-lg border dark:border-gray-700 border-gray-200">
+                    <div className="overflow-auto max-h-[19rem] rounded-lg border dark:border-gray-700 border-gray-200">
                       <div className="px-3 py-2 text-[10px] font-black uppercase tracking-widest text-indigo-500 dark:bg-gray-900/60 bg-gray-50 border-b dark:border-gray-700 border-gray-200">
                         <i className="fas fa-cash-register me-1.5" />
                         {t('direct_counter_sales')} ({filteredDetailSales.length})
                       </div>
                       <table className="min-w-full text-xs">
-                        <thead className="dark:bg-gray-900 bg-gray-100 dark:text-gray-400 text-gray-600 uppercase tracking-wide">
+                        <thead className="sticky top-0 z-10 dark:bg-gray-900 bg-gray-100 dark:text-gray-400 text-gray-600 uppercase tracking-wide">
                           <tr>
                             <th className="px-3 py-2.5 text-left">{t('time')}</th>
                             <th className="px-3 py-2.5 text-left hidden sm:table-cell">{t('user')}</th>
@@ -1097,13 +1098,13 @@ const AnalyticsPage = () => {
                   )}
 
                   {filteredDetailSessionSales.length > 0 && (
-                    <div className="overflow-x-auto rounded-lg border dark:border-gray-700 border-gray-200">
+                    <div className="overflow-auto max-h-[19rem] rounded-lg border dark:border-gray-700 border-gray-200">
                       <div className="px-3 py-2 text-[10px] font-black uppercase tracking-widest text-amber-500 dark:bg-gray-900/60 bg-gray-50 border-b dark:border-gray-700 border-gray-200">
                         <i className="fas fa-mug-hot me-1.5" />
                         {t('session_cafe_orders')} ({filteredDetailSessionSales.length})
                       </div>
                       <table className="min-w-full text-xs">
-                        <thead className="dark:bg-gray-900 bg-gray-100 dark:text-gray-400 text-gray-600 uppercase tracking-wide">
+                        <thead className="sticky top-0 z-10 dark:bg-gray-900 bg-gray-100 dark:text-gray-400 text-gray-600 uppercase tracking-wide">
                           <tr>
                             <th className="px-3 py-2.5 text-left">{t('station')}</th>
                             <th className="px-3 py-2.5 text-left">{t('products')}</th>
@@ -1162,7 +1163,7 @@ const AnalyticsPage = () => {
 
       {/* ── Currency calculator + exchange rate ── */}
       <div className="grid grid-cols-1 xl:grid-cols-[1.3fr_0.7fr] gap-4">
-        <div className="rounded-xl p-4 sm:p-5 dark:bg-gray-800/80 bg-white border dark:border-gray-700 border-gray-200 shadow-sm">
+        <div className="rounded-xl p-4 sm:p-5 dark:bg-gray-800/80 bg-white border dark:border-gray-700 border-gray-200 shadow-sm flex flex-col">
           <div className="flex items-center justify-between gap-3 flex-wrap mb-5">
             <div>
               <h3 className="text-sm font-bold uppercase tracking-widest dark:text-gray-400 text-gray-500">
@@ -1235,11 +1236,11 @@ const AnalyticsPage = () => {
             </label>
           </div>
 
-          <div className="mt-5 pt-5 border-t dark:border-gray-700 border-gray-100 flex justify-between items-center gap-3 flex-wrap">
+          <div className="mt-5 pt-5 border-t dark:border-gray-700 border-gray-100 flex-1 flex flex-col items-center justify-center gap-1 text-center">
             <span className="text-xs font-bold uppercase tracking-widest dark:text-gray-500 text-gray-400">
               {t('converted_amount')}
             </span>
-            <span className="text-xl sm:text-2xl font-black text-emerald-500">
+            <span className="text-2xl sm:text-4xl font-black text-emerald-500 break-all">
               {calculatorResult === null
                 ? '--'
                 : formatCurrencyAmount(calculatorResult, calculatorToCurrency)}

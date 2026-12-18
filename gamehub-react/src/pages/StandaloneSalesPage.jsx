@@ -150,7 +150,7 @@ const StandaloneSalesPage = () => {
         <SalesHistoryPanel canRefund={canRefund} />
       ) : (
         <>
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:items-start">
             <div className="lg:col-span-2 rounded-2xl p-5 dark:bg-gray-800/80 bg-white border dark:border-gray-700 border-gray-200 shadow-lg space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold uppercase tracking-widest text-gray-500">
@@ -245,7 +245,7 @@ const StandaloneSalesPage = () => {
               )}
             </div>
 
-            <div className="rounded-2xl p-5 dark:bg-gray-900/50 bg-gray-50 border dark:border-gray-700 border-gray-200 shadow-lg flex flex-col min-h-[320px]">
+            <div className="rounded-2xl p-5 dark:bg-gray-900/50 bg-gray-50 border dark:border-gray-700 border-gray-200 shadow-lg flex flex-col min-h-[320px] lg:sticky lg:top-4">
               <h3 className="text-xs font-black uppercase tracking-widest text-gray-500 mb-4">{t('cart')}</h3>
 
               <div className="flex-1 overflow-y-auto space-y-2 mb-4 custom-scrollbar">

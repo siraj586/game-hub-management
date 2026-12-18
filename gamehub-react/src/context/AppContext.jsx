@@ -548,6 +548,7 @@ const translations = {
     confirm_finalize_session: "Are you sure you want to end this session? This will finalize all costs.",
     confirm_end_session_now: "End this session now?",
     confirm_remove_order: "Permanently remove {item} order and restore stock?",
+    confirm_remove_one_order: "Remove one {item}? {left} will stay on the bill.",
     confirm_delete_inventory_item: "Delete {item} permanently? Previous sales history will keep the item name, but this product will be removed from inventory.",
     receipt_image_error: "Could not generate receipt image.",
     no_completed_today: "No completed sessions today.",
@@ -1173,6 +1174,7 @@ const translations = {
     confirm_finalize_session: "هل أنت متأكد من إنهاء هذه الجلسة؟ سيتم تثبيت كل التكاليف.",
     confirm_end_session_now: "هل تريد إنهاء هذه الجلسة الآن؟",
     confirm_remove_order: "هل تريد إزالة طلب {item} نهائيًا وإرجاع الكمية إلى المخزون؟",
+    confirm_remove_one_order: "إزالة واحدة من {item}؟ سيبقى {left} على الفاتورة.",
     confirm_delete_inventory_item: "هل تريد حذف {item} نهائيًا؟ سيبقى اسم الصنف في المبيعات السابقة، لكن ستتم إزالته من المخزون.",
     receipt_image_error: "تعذر إنشاء صورة الإيصال.",
     no_completed_today: "لا توجد جلسات مكتملة اليوم.",
@@ -2212,9 +2214,12 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  const removeOrderFromSession = async (sessionId, orderId) => {
+  const removeOrderFromSession = async (sessionId, orderId, quantity) => {
     try {
-      const res = await axios.post(`/sessions/${sessionId}/remove_order/`, { orderId });
+      const res = await axios.post(`/sessions/${sessionId}/remove_order/`, {
+        orderId,
+        ...(quantity ? { quantity } : {}),
+      });
       setSessions(prev => prev.map(s => s.id === sessionId ? normalizeSession(res.data) : s));
       // Refresh inventory items to reflect stock change
       const itemList = await fetchList('/inventory-items/');

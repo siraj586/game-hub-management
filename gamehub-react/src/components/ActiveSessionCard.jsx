@@ -7,6 +7,7 @@ import {
   getActiveDurationMs,
   getDeviceColorTone,
   getDeviceTintStyle,
+  groupOrders,
 } from '../utils/helpers';
 import { hasAnyPermission, hasPermission } from '../utils/permissions';
 import { formatTierName } from '../utils/pricing';
@@ -43,15 +44,19 @@ const ActiveSessionCard = ({ session, onOpenBuffet, onOpenExtend, onOpenTransfer
   ]);
   const intervalRef = useRef(null);
 
-  const handleRemoveOrder = async (orderId, itemName) => {
+  // Takes back one unit of a grouped line (the newest row), so "11× water" becomes 10.
+  const handleRemoveOrder = async (group) => {
+    const message = group.quantity > 1
+      ? t('confirm_remove_one_order').replace('{item}', group.name).replace('{left}', group.quantity - 1)
+      : t('confirm_remove_order').replace('{item}', group.name);
     const confirmed = await showConfirm({
       title: t('dialog_remove'),
-      message: t('confirm_remove_order').replace('{item}', itemName),
+      message,
       confirmText: t('dialog_remove'),
       variant: 'danger',
     });
     if (!confirmed) return;
-    removeOrderFromSession(session.id, orderId);
+    removeOrderFromSession(session.id, group.lastOrderId, 1);
   };
 
   useEffect(() => {
@@ -199,21 +204,24 @@ const ActiveSessionCard = ({ session, onOpenBuffet, onOpenExtend, onOpenTransfer
             )}
             {session.orders && session.orders.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1.5">
-                {session.orders.map(order => (
-                  <div key={order.id} className="group relative flex items-center gap-1.5 px-2 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[10px] dark:text-amber-200 text-amber-700 animate-fade-in">
+                {groupOrders(session.orders).map((group) => (
+                  <div key={group.key} className="group relative flex items-center gap-1.5 px-2 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[10px] dark:text-amber-200 text-amber-700 animate-fade-in">
                     <i className="fas fa-coffee opacity-60"></i>
                     <span className="font-medium whitespace-nowrap">
-                      {order.quantity > 1 ? `${order.quantity}x ` : ""}{order.item_name}
-                      {order.note ? <span className="ms-1 opacity-75 font-normal">({order.note})</span> : null}
+                      {group.quantity > 1 && <span className="font-black">{group.quantity}× </span>}
+                      {group.name}
+                      {group.note ? <span className="ms-1 opacity-75 font-normal">({group.note})</span> : null}
                     </span>
-                    <span className="opacity-60">{formatBaseMoney(parseFloat(order.total_price))}</span>
+                    <span className="opacity-60">{formatBaseMoney(group.total)}</span>
                     {canRemoveOrder && (
-                      <button 
-                        onClick={() => handleRemoveOrder(order.id, order.item_name)}
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveOrder(group)}
                         className="ms-1 text-red-500 hover:text-red-700 transition-colors"
                         title={t('dialog_remove')}
+                        aria-label={`${t('dialog_remove')} ${group.name}`}
                       >
-                        <i className="fas fa-times"></i>
+                        <i className={`fas ${group.quantity > 1 ? 'fa-minus' : 'fa-times'}`}></i>
                       </button>
                     )}
                   </div>

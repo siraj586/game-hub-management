@@ -114,6 +114,36 @@ class CafeMenuCustomItemsAndNotesTests(BaseAPITestCase):
         self.coffee.refresh_from_db()
         self.assertEqual(self.coffee.quantity_in_stock, 0)
 
+    def test_remove_order_can_take_back_one_unit_at_a_time(self):
+        self.authenticate("owner")
+        session = Session.objects.create(
+            customer_name="Guest", resource_unit=self.ru, session_type=Session.SESSION_POSTPAID
+        )
+        InventoryItem.objects.filter(pk=self.cola.pk).update(quantity_in_stock=10)
+        start_stock = 10
+        res = self.client.post(
+            f"/api/sessions/{session.id}/add_order/",
+            {"inventoryItemId": self.cola.id, "quantity": 3},
+            format="json",
+        )
+        order_id = res.data["orders"][0]["id"]
+        url = f"/api/sessions/{session.id}/remove_order/"
+
+        one = self.client.post(url, {"orderId": order_id, "quantity": 1}, format="json")
+        self.assertEqual(one.status_code, status.HTTP_200_OK)
+        self.assertEqual(one.data["orders"][0]["quantity"], 2)
+        self.assertEqual(Decimal(one.data["orders"][0]["total_price"]), self.cola.sale_price * 2)
+        self.cola.refresh_from_db()
+        self.assertEqual(self.cola.quantity_in_stock, start_stock - 2)
+
+        too_many = self.client.post(url, {"orderId": order_id, "quantity": 5}, format="json")
+        self.assertEqual(too_many.status_code, status.HTTP_400_BAD_REQUEST)
+
+        rest = self.client.post(url, {"orderId": order_id, "quantity": 2}, format="json")
+        self.assertEqual(rest.data["orders"], [])
+        self.cola.refresh_from_db()
+        self.assertEqual(self.cola.quantity_in_stock, start_stock)
+
     def test_custom_item_permission_enforcement_for_session_and_sale(self):
         session = Session.objects.create(
             customer_name="Player", resource_unit=self.ru, session_type=Session.SESSION_POSTPAID

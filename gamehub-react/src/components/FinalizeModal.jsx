@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { useApp } from '../context/AppContext';
-import { formatDuration, formatSessionCustomer, formatSessionNumber } from '../utils/helpers';
+import { formatDuration, formatSessionCustomer, formatSessionNumber, groupOrders } from '../utils/helpers';
 import {
   baseToComparison,
   formatCurrencyAmount,
@@ -118,9 +118,9 @@ const FinalizeModal = ({ sessionId, onClose }) => {
               {session.orders && session.orders.length > 0 && (
                 <>
                   <div className="mt-1 text-[9px] font-bold opacity-60 uppercase text-gray-700">Cafe:</div>
-                  {session.orders.map((o, i) => (
-                    <div key={i} className="receipt-item text-[10px] pl-1 text-gray-800">
-                      <span>{o.quantity || 1}x {o.name}</span><span>{formatBaseMoney(o.price ?? o.total_price ?? 0)}</span>
+                  {groupOrders(session.orders).map((group) => (
+                    <div key={group.key} className="receipt-item text-[10px] pl-1 text-gray-800">
+                      <span>{group.quantity}x {group.name}{group.note ? ` (${group.note})` : ''}</span><span>{formatBaseMoney(group.total)}</span>
                     </div>
                   ))}
                 </>

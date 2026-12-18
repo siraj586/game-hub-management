@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 
 import {
   formatDuration,
+  formatOrderSummary,
   formatRemaining,
   formatSessionCustomer,
   formatSessionNumber,
@@ -11,6 +12,7 @@ import {
   getDeviceColorTone,
   getDeviceTintStyle,
   getRevenueTrend,
+  groupOrders,
 } from './helpers.js';
 
 const arT = (key) => ({
@@ -72,5 +74,35 @@ describe('session formatting and duration helpers', () => {
     assert.deepEqual(getRevenueTrend(150, 100), { text: '+50% vs yesterday', up: true });
     assert.deepEqual(getRevenueTrend(50, 100), { text: '-50% vs yesterday', up: false });
     assert.deepEqual(getRevenueTrend(0, 0), { text: '0% vs yesterday', up: true });
+  });
+});
+
+describe('groupOrders', () => {
+  it('merges taps of the same item into one line with a count', () => {
+    const orders = Array.from({ length: 11 }, (_, i) => ({
+      id: i + 1, inventory_item: 5, item_name: 'water', quantity: 1, unit_price: '2.00', total_price: '2.00',
+    }));
+    const [group, ...rest] = groupOrders(orders);
+    assert.equal(rest.length, 0);
+    assert.equal(group.quantity, 11);
+    assert.equal(group.total, 22);
+    assert.equal(group.lastOrderId, 11);
+  });
+
+  it('keeps different notes and prices apart', () => {
+    const groups = groupOrders([
+      { id: 1, inventory_item: 7, item_name: 'tea', quantity: 1, unit_price: '1.00', total_price: '1.00' },
+      { id: 2, inventory_item: 7, item_name: 'tea', quantity: 2, unit_price: '1.00', total_price: '2.00', note: 'no sugar' },
+      { id: 3, inventory_item: 7, item_name: 'tea', quantity: 1, unit_price: '1.50', total_price: '1.50' },
+      { id: 4, inventory_item: 7, item_name: 'tea', quantity: 1, unit_price: '1.00', total_price: '1.00' },
+    ]);
+    assert.deepEqual(groups.map((g) => [g.quantity, g.note, g.total]), [[2, '', 2], [2, 'no sugar', 2], [1, '', 1.5]]);
+  });
+
+  it('summarizes by quantity, not by number of rows', () => {
+    assert.equal(
+      formatOrderSummary([{ id: 1, name: 'water', quantity: 3, price: 6 }, { id: 2, name: 'chips', quantity: 1, price: 2 }]),
+      '3x water, chips',
+    );
   });
 });

@@ -60,12 +60,49 @@ export const escapeHtml = (str) => {
   });
 };
 
-export const formatOrderSummary = (orders) => {
-  if (!orders || !orders.length) return "";
-  const counts = {};
-  orders.forEach(o => counts[o.name] = (counts[o.name] || 0) + 1);
-  return Object.entries(counts).map(([name, qty]) => qty > 1 ? `${qty}x ${name}` : name).join(', ');
+// Orders come in a few shapes (API rows, normalized session orders, analytics
+// rows); read whichever field is present.
+const orderName = (o) => o.item_name ?? o.name ?? '';
+const orderQuantity = (o) => Number(o.quantity) || 1;
+const orderTotal = (o) => Number(o.total_price ?? o.totalPrice ?? o.price ?? 0);
+const orderUnitPrice = (o) =>
+  Number(o.unit_price ?? o.unitPrice ?? (orderTotal(o) / orderQuantity(o)));
+
+// Same item at the same price with the same note becomes one line, e.g. "11× water",
+// instead of one chip per tap. orderIds keeps the real rows (oldest first) so a
+// line can still be reduced one unit at a time.
+export const groupOrders = (orders) => {
+  const groups = new Map();
+  for (const order of orders || []) {
+    const itemKey = order.inventory_item ?? order.inventoryItemId ?? order.inventoryItem ?? `name:${orderName(order)}`;
+    const key = [itemKey, orderUnitPrice(order).toFixed(2), order.note || ''].join('|');
+    const group = groups.get(key);
+    if (group) {
+      group.quantity += orderQuantity(order);
+      group.total += orderTotal(order);
+      group.orderIds.push(order.id);
+    } else {
+      groups.set(key, {
+        key,
+        name: orderName(order),
+        note: order.note || '',
+        quantity: orderQuantity(order),
+        total: orderTotal(order),
+        orderIds: [order.id],
+      });
+    }
+  }
+  return [...groups.values()].map((group) => ({
+    ...group,
+    total: Math.round(group.total * 100) / 100,
+    lastOrderId: group.orderIds[group.orderIds.length - 1],
+  }));
 };
+
+export const formatOrderSummary = (orders) =>
+  groupOrders(orders)
+    .map((group) => (group.quantity > 1 ? `${group.quantity}x ${group.name}` : group.name))
+    .join(', ');
 
 export const DEVICE_COLOR_OPTIONS = [
   { id: 'rose', swatch: '#f43f5e', light: 'rgba(255, 228, 230, 0.78)', dark: 'rgba(225, 29, 72, 0.18)', border: 'rgba(244, 63, 94, 0.38)', text: '#be123c' },
