@@ -41,6 +41,7 @@ class StaffPermission(models.Model):
         "can_create_standalone_sale",
         "can_add_custom_item",
         "can_apply_discount",
+        "can_refund_sale",
         "can_view_shift_report",
         "can_manage_inventory",
         "can_update_stock",
@@ -57,6 +58,7 @@ class StaffPermission(models.Model):
     can_create_standalone_sale = models.BooleanField(default=False)
     can_add_custom_item = models.BooleanField(default=False)
     can_apply_discount = models.BooleanField(default=False)
+    can_refund_sale = models.BooleanField(default=False)
     can_view_shift_report = models.BooleanField(default=False)
     can_manage_inventory = models.BooleanField(default=False)
     can_update_stock = models.BooleanField(default=False)

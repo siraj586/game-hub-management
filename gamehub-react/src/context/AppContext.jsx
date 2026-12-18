@@ -399,6 +399,27 @@ const translations = {
     cart: "Cart",
     cart_empty: "Cart is empty",
     complete_sale: "Complete sale",
+    sales_tab_today: "Sales & refunds",
+    sales_day: "Day",
+    no_sales_day: "No sales on this day.",
+    no_sales_today: "No sales yet today.",
+    sales_load_failed: "Could not load today's sales.",
+    refund: "Refund",
+    refund_sale_title: "Refund from sale #{id}",
+    refund_sold: "Sold {n}",
+    refund_already: "{n} already returned",
+    refund_restock: "Back to stock",
+    refund_reason: "Reason (optional)",
+    refund_amount: "Give back to the customer",
+    refund_confirm: "Confirm refund",
+    refund_none_selected: "Choose at least one item to return.",
+    refund_done: "Refund recorded. Give the customer {amount}.",
+    refund_failed: "Refund failed.",
+    refund_partial_badge: "Partly refunded",
+    refund_full_badge: "Refunded",
+    refund_badge: "Refund of #{id}",
+    refund_history: "Refunds",
+    perm_can_refund_sale: "Refund sales",
     close: "Close",
     most_used_stations: "Most used stations",
     sessions_count: "sessions",
@@ -1005,6 +1026,27 @@ const translations = {
     cart: "السلة",
     cart_empty: "السلة فارغة",
     complete_sale: "إتمام البيع",
+    sales_tab_today: "المبيعات والمرتجعات",
+    sales_day: "اليوم",
+    no_sales_day: "لا توجد مبيعات في هذا اليوم.",
+    no_sales_today: "لا توجد مبيعات اليوم بعد.",
+    sales_load_failed: "تعذّر تحميل مبيعات اليوم.",
+    refund: "إرجاع",
+    refund_sale_title: "إرجاع من البيعة #{id}",
+    refund_sold: "مُباع {n}",
+    refund_already: "مُرجع سابقاً {n}",
+    refund_restock: "إرجاع للمخزون",
+    refund_reason: "السبب (اختياري)",
+    refund_amount: "المبلغ المُرجع للزبون",
+    refund_confirm: "تأكيد الإرجاع",
+    refund_none_selected: "اختر غرضاً واحداً على الأقل لإرجاعه.",
+    refund_done: "تم تسجيل الإرجاع. أعطِ الزبون {amount}.",
+    refund_failed: "فشل الإرجاع.",
+    refund_partial_badge: "مُرجع جزئياً",
+    refund_full_badge: "مُرجع بالكامل",
+    refund_badge: "إرجاع للبيعة #{id}",
+    refund_history: "المرتجعات",
+    perm_can_refund_sale: "إرجاع المبيعات",
     close: "إغلاق",
     most_used_stations: "أكثر المحطات استخداماً",
     sessions_count: "جلسة",
@@ -1738,6 +1780,17 @@ export const AppProvider = ({ children }) => {
 
 
 
+  const refundSale = async (saleId, items, reason = '') => {
+    try {
+      const response = await axios.post(`/sales/${saleId}/refund/`, { items, reason });
+      await fetchData();
+      return { success: true, data: response.data };
+    } catch (e) {
+      await showAlert(apiErrorMessage(e, t('refund_failed')), { title: t('dialog_error'), variant: 'danger' });
+      return { success: false };
+    }
+  };
+
   const addUser = async (userData) => {
     try {
       await axios.post('/users/', userData);
@@ -2449,6 +2502,7 @@ export const AppProvider = ({ children }) => {
       addSession, bulkStartSessions, addStationToGroup, removeStationFromGroup, toggleGroupPause, endGroupAll, endSession, deleteSession, togglePauseSession,
       extendSession, convertSessionToOpen, transferSessionStation, changeSessionTier,
       addOrderToSession, removeOrderFromSession, checkAutoEnd, saveSettings,
+      refundSale,
       saveMonthlyExpenseSettings, saveMonthlyExpense, saveCurrencySettings, correctSession,
       createInventoryCategory, deleteInventoryCategory,
       saveInventoryItem, deleteInventoryItem, isStationActive, makeDirectSale, addUser, updateUser, deleteUser, updateOwnProfile, clearAuditLogs,

@@ -16,6 +16,7 @@ export const STAFF_PERMISSION_GROUPS = [
       ['can_create_standalone_sale', 'Create standalone sales'],
       ['can_add_custom_item', 'Add custom/unlisted items'],
       ['can_apply_discount', 'Apply discounts'],
+      ['can_refund_sale', 'Refund sales'],
     ],
   },
   {

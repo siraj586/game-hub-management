@@ -418,7 +418,8 @@ class AnalyticsView(APIView):
                 {
                     "date": cursor.isoformat(),
                     "sessionsCount": len(day_sessions),
-                    "salesCount": len(day_sales),
+                    # Refunds are negative sales: counted in the money, not as sales.
+                    "salesCount": sum(1 for sale in day_sales if not sale.refund_of_id),
                     "sessionOrdersCount": day_session_orders_count if include_sales else 0,
                     "sessionRevenue": _money(session_revenue),
                     "playtimeRevenue": _money(day_playtime) if include_sessions else 0.0,
@@ -496,6 +497,9 @@ class AnalyticsView(APIView):
             detail_sales.append(
                 {
                     "id": sale.id,
+                    "isRefund": bool(sale.refund_of_id),
+                    "refundOf": sale.refund_of_id,
+                    "reason": sale.reason,
                     "timestamp": sale.timestamp.isoformat(),
                     "username": sale.user.username,
                     "totalPrice": _money(sale.total_price),

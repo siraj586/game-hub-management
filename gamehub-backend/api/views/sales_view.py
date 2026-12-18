@@ -2,9 +2,13 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.utils.dateparse import parse_date
 from rest_framework import serializers, status, viewsets
+from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
+
+from api.business_day import business_today, day_bounds
 
 from api.currency import (
     amount_in_payment_currency,
@@ -18,6 +22,8 @@ from api.pagination import StandardResultsSetPagination
 from api.serializers import SaleSerializer
 from .permissions_view import (
     CanCreateStandaloneSale,
+    CanRefundSale,
+    CanViewSales,
     IsOwner,
     PermissionByActionMixin,
     has_staff_permission,
@@ -27,16 +33,40 @@ from .permissions_view import (
 class SaleViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
     serializer_class = SaleSerializer
     permission_classes = [CanCreateStandaloneSale]
-    queryset = Sale.objects.all().prefetch_related("items")
+    queryset = Sale.objects.all()
     pagination_class = StandardResultsSetPagination
     permission_action_map = {
-        "list": [CanCreateStandaloneSale],
-        "retrieve": [CanCreateStandaloneSale],
+        "list": [CanViewSales],
+        "retrieve": [CanViewSales],
         "create": [CanCreateStandaloneSale],
         "update": [IsOwner],
         "partial_update": [IsOwner],
         "destroy": [IsOwner],
+        "refund": [CanRefundSale],
     }
+
+    def get_queryset(self):
+        # Refund rows are shown inside the sale they belong to, never on their own.
+        queryset = (
+            Sale.objects.filter(refund_of__isnull=True)
+            .select_related("user")
+            .prefetch_related(
+                "items__inventory_item",
+                "items__refund_lines",
+                "refunds__user",
+                "refunds__items__inventory_item",
+                "refunds__items__refund_lines",
+            )
+        )
+        if self.action == "list":
+            raw_date = (self.request.query_params.get("date") or "").strip()
+            if raw_date:
+                day = business_today() if raw_date == "today" else parse_date(raw_date)
+                if not day:
+                    raise serializers.ValidationError({"date": "Use YYYY-MM-DD or 'today'."})
+                start, end = day_bounds(day)
+                queryset = queryset.filter(timestamp__gte=start, timestamp__lt=end)
+        return queryset
 
     def _parse_quantity(self, value, item_name):
         try:
@@ -290,9 +320,141 @@ class SaleViewSet(PermissionByActionMixin, viewsets.ModelViewSet):
     def partial_update(self, request, *args, **kwargs):
         return self.update(request, *args, **kwargs)
 
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def refund(self, request, pk=None):
+        """Give back some or all items of a sale.
+
+        Body: {"items": [{"saleItemId": 1, "quantity": 1, "restock": true}], "reason": ""}
+        The refund is recorded today as a negative sale linked to the original.
+        """
+        sale = self.get_object()
+        # Lock the sale so two refunds at once cannot return the same item twice.
+        Sale.objects.select_for_update().filter(pk=sale.pk).first()
+        lines = {line.id: line for line in sale.items.select_related("inventory_item")}
+        already = {line_id: 0 for line_id in lines}
+        for refund_line in SaleItem.objects.filter(refunded_item__sale=sale):
+            already[refund_line.refunded_item_id] += refund_line.quantity
+
+        requested = request.data.get("items") or []
+        if not isinstance(requested, list) or not requested:
+            raise serializers.ValidationError({"items": "Choose at least one item to refund."})
+        reason = str(request.data.get("reason") or "").strip()[:200]
+
+        plan = []
+        seen = set()
+        for entry in requested:
+            try:
+                line_id = int(entry.get("saleItemId"))
+            except (TypeError, ValueError, AttributeError):
+                raise serializers.ValidationError({"items": "Each item needs a valid saleItemId."})
+            line = lines.get(line_id)
+            if line is None:
+                raise serializers.ValidationError({"items": f"Item {line_id} is not part of this sale."})
+            if line_id in seen:
+                raise serializers.ValidationError({"items": f"{line.item_name} is listed twice."})
+            seen.add(line_id)
+            quantity = self._parse_quantity(entry.get("quantity", 1), line.item_name)
+            remaining = line.quantity - already[line_id]
+            if quantity > remaining:
+                raise serializers.ValidationError(
+                    {"items": f"Only {remaining} of {line.item_name} can still be refunded."}
+                )
+            can_restock = bool(line.inventory_item and line.inventory_item.track_stock)
+            restock = can_restock and bool(entry.get("restock", True))
+            plan.append((line, quantity, restock))
+
+        refund = Sale.objects.create(
+            user=request.user,
+            refund_of=sale,
+            reason=reason,
+            payment_currency=sale.payment_currency,
+            exchange_rate=sale.exchange_rate,
+            paid_amount=Decimal("0.00"),
+        )
+        total_price = Decimal("0.00")
+        total_cost = Decimal("0.00")
+        audit_items = []
+        for line, quantity, restock in plan:
+            # A returned item that is not restocked is a loss: its cost stays.
+            unit_cost = -line.unit_cost if restock else Decimal("0.00")
+            SaleItem.objects.create(
+                sale=refund,
+                inventory_item=line.inventory_item,
+                item_name=line.item_name,
+                quantity=quantity,
+                unit_price=-line.unit_price,
+                unit_cost=unit_cost,
+                total_price=-line.unit_price * quantity,
+                is_made_to_order=line.is_made_to_order,
+                refunded_item=line,
+                restocked=restock,
+            )
+            stock_after = None
+            if restock:
+                item = InventoryItem.objects.select_for_update().get(id=line.inventory_item_id)
+                item.quantity_in_stock += quantity
+                item.save(update_fields=["quantity_in_stock"])
+                stock_after = item.quantity_in_stock
+            total_price -= line.unit_price * quantity
+            total_cost += unit_cost * quantity
+            already[line.id] += quantity
+            audit_items.append(
+                {
+                    "sale_item_id": line.id,
+                    "name": line.item_name,
+                    "quantity": quantity,
+                    "restocked": restock,
+                    "stock_after": stock_after,
+                }
+            )
+
+        refunded_before = sum(
+            (r.paid_amount for r in sale.refunds.exclude(pk=refund.pk)), Decimal("0.00")
+        )
+        if all(already[line_id] >= line.quantity for line_id, line in lines.items()):
+            # Last refund hands back exactly what is left, so nothing is lost to rounding.
+            paid = -(sale.paid_amount + refunded_before)
+        elif sale.total_price > 0:
+            paid = -round_money(sale.paid_amount * (-total_price) / sale.total_price)
+        else:
+            paid = Decimal("0.00")
+        refund.total_price = total_price
+        refund.total_cost = total_cost
+        refund.paid_amount = paid
+        refund.save(update_fields=["total_price", "total_cost", "paid_amount"])
+
+        summary = ", ".join(
+            f"{qty}x {line.item_name}" if qty > 1 else line.item_name for line, qty, _ in plan
+        )
+        AuditLog.objects.create(
+            user=request.user,
+            action_type=AuditLog.ACTION_UPDATE,
+            resource_type="Standalone Sale",
+            resource_name=f"Sale #{sale.id}",
+            description=(
+                f"{request.user.username} refunded {summary} "
+                f"({-paid} {sale.payment_currency})."
+            ),
+            metadata={
+                "sale_id": sale.id,
+                "refund_id": refund.id,
+                "items": audit_items,
+                "refunded_paid_amount": str(-paid),
+                "payment_currency": sale.payment_currency,
+                "reason": reason,
+            },
+        )
+        return Response(self.get_serializer(self.get_queryset().get(pk=sale.pk)).data)
+
     @transaction.atomic
     def destroy(self, request, *args, **kwargs):
         sale = self.get_object()
+        if sale.refunds.exists():
+            return Response(
+                {"error": "This sale has refunds and can no longer be deleted."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         restored_items = []
         for sale_item in sale.items.select_related("inventory_item").all():
             if not sale_item.inventory_item:

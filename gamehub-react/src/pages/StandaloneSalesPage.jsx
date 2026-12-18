@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import BuffetItemGrid from '../components/BuffetItemGrid';
 import InventoryManager from '../components/InventoryManager';
+import SalesHistoryPanel from '../components/SalesHistoryPanel';
 import { canIncrementCartItem, isItemAvailable } from '../utils/cafe';
 import {
   baseToComparison,
@@ -28,13 +29,16 @@ const StandaloneSalesPage = () => {
   const canCreateSale = hasPermission(permissions, 'can_create_standalone_sale');
   const canAddCustom = canCreateSale && hasPermission(permissions, 'can_add_custom_item');
   const canManageInventory = hasAnyPermission(permissions, ['can_manage_inventory', 'can_update_stock']);
-  const activeMode = salesMode === 'inventory' && canManageInventory
-    ? 'inventory'
-    : canCreateSale
-      ? 'sell'
-      : canManageInventory
-        ? 'inventory'
-        : 'sell';
+  const canRefund = hasPermission(permissions, 'can_refund_sale');
+  const canSeeSales = canCreateSale || canRefund;
+  const modes = [
+    canCreateSale && { key: 'sell', icon: 'fa-cash-register', label: t('nav_sales'), active: 'bg-indigo-500 text-white', idle: 'hover:text-indigo-500' },
+    canSeeSales && { key: 'history', icon: 'fa-clock-rotate-left', label: t('sales_tab_today'), active: 'bg-rose-500 text-white', idle: 'hover:text-rose-500' },
+    canManageInventory && { key: 'inventory', icon: 'fa-boxes-stacked', label: t('nav_inventory'), active: 'bg-amber-500 text-white', idle: 'hover:text-amber-500' },
+  ].filter(Boolean);
+  const activeMode = modes.some((mode) => mode.key === salesMode)
+    ? salesMode
+    : modes[0]?.key || 'sell';
   const activeItems = cafeItems.filter((item) => item.isActive !== false);
 
   const getCartKey = (item) => item.cartKey || String(item.id);
@@ -122,39 +126,28 @@ const StandaloneSalesPage = () => {
         <p className="text-sm dark:text-gray-500 text-gray-400 mt-1">{t('sales_page_subtitle')}</p>
       </div>
 
-      {canManageInventory && (
-        <div className="inline-flex rounded-xl border dark:border-gray-700 border-gray-200 bg-white dark:bg-gray-800 p-1 shadow-sm">
-          {canCreateSale && (
+      {modes.length > 1 && (
+        <div className="inline-flex flex-wrap rounded-xl border dark:border-gray-700 border-gray-200 bg-white dark:bg-gray-800 p-1 shadow-sm">
+          {modes.map((mode) => (
             <button
+              key={mode.key}
               type="button"
-              onClick={() => setSalesMode('sell')}
+              onClick={() => setSalesMode(mode.key)}
               className={`px-4 py-2 rounded-lg text-sm font-black transition ${
-                activeMode === 'sell'
-                  ? 'bg-indigo-500 text-white'
-                  : 'text-gray-500 hover:text-indigo-500'
+                activeMode === mode.key ? mode.active : `text-gray-500 ${mode.idle}`
               }`}
             >
-              <i className="fas fa-cash-register me-2" />
-              {t('nav_sales')}
+              <i className={`fas ${mode.icon} me-2`} />
+              {mode.label}
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setSalesMode('inventory')}
-            className={`px-4 py-2 rounded-lg text-sm font-black transition ${
-              activeMode === 'inventory'
-                ? 'bg-amber-500 text-white'
-                : 'text-gray-500 hover:text-amber-500'
-            }`}
-          >
-            <i className="fas fa-boxes-stacked me-2" />
-            {t('nav_inventory')}
-          </button>
+          ))}
         </div>
       )}
 
       {activeMode === 'inventory' ? (
         <InventoryManager embedded />
+      ) : activeMode === 'history' ? (
+        <SalesHistoryPanel canRefund={canRefund} />
       ) : (
         <>
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

@@ -111,6 +111,21 @@ class CanApplyDiscount(HasStaffPermission):
     permission_name = "can_apply_discount"
 
 
+class CanRefundSale(HasStaffPermission):
+    permission_name = "can_refund_sale"
+
+
+class CanViewSales(BasePermission):
+    """Seeing POS sales: whoever can sell or refund."""
+
+    def has_permission(self, request, view):
+        if not request.user or not request.user.is_authenticated:
+            return False
+        return has_any_staff_permission(
+            request.user, ["can_create_standalone_sale", "can_refund_sale"]
+        )
+
+
 class CanViewShiftReport(HasStaffPermission):
     permission_name = "can_view_shift_report"
 

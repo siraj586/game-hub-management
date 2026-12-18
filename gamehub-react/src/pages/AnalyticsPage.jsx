@@ -1041,6 +1041,11 @@ const AnalyticsPage = () => {
                               <td className="px-3 py-2.5 whitespace-nowrap dark:text-gray-300 text-gray-700">
                                 <span className="font-mono text-gray-400">#{sale.id}</span>{' '}
                                 {new Date(sale.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                {sale.isRefund && (
+                                  <span className="ms-1.5 px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-500 text-[10px] font-bold">
+                                    {t('refund_badge').replace('{id}', sale.refundOf)}
+                                  </span>
+                                )}
                                 <div className="text-gray-400 sm:hidden">{sale.username}</div>
                               </td>
                               <td className="px-3 py-2.5 dark:text-gray-300 text-gray-600 hidden sm:table-cell">
@@ -1052,7 +1057,7 @@ const AnalyticsPage = () => {
                                   .join(', ') || '—'}
                               </td>
                               <td className="px-3 py-2.5 text-right">
-                                <div className="font-bold text-emerald-500">{formatUsd(sale.totalPrice)}</div>
+                                <div className={`font-bold ${sale.isRefund ? 'text-rose-500' : 'text-emerald-500'}`}>{formatUsd(sale.totalPrice)}</div>
                                 <div className="mt-1 flex justify-end">
                                   <PaymentBadge
                                     currency={sale.paymentCurrency}
