@@ -1354,31 +1354,6 @@ const AnalyticsPage = () => {
         </div>
       </div>
 
-      {/* ── Most used stations ── */}
-      {activeAnalytics?.mostUsedResources?.length > 0 && (
-        <div className="rounded-xl p-4 sm:p-5 dark:bg-gray-800/80 bg-white border dark:border-gray-700 border-gray-200 shadow-sm">
-          <h3 className="text-sm font-bold uppercase tracking-widest dark:text-gray-400 text-gray-500 mb-4">
-            {t('most_used_stations')}
-          </h3>
-          <ul className="space-y-1.5">
-            {activeAnalytics.mostUsedResources.map((r, i) => (
-              <li
-                key={i}
-                className="flex justify-between items-center py-2 border-b last:border-0 dark:border-gray-700 border-gray-100"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-black text-gray-400 w-5 text-center">{i + 1}</span>
-                  <span className="font-mono text-sm dark:text-white text-gray-800">{r.resource_unit__code}</span>
-                  <span className="text-xs text-gray-400">{r.resource_unit__resource_type__name}</span>
-                </div>
-                <span className="text-xs font-black text-indigo-500">
-                  {r.count} {t('sessions_count')}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
     </div>
   );
 };

@@ -85,10 +85,7 @@ class BulkSetupAndAnalyticsTests(BaseAPITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["activeSessions"], 1)
         self.assertEqual(response.data["completedRevenue"], 25.50)
-
-        # Must have PC-01 as most used
-        self.assertTrue(len(response.data["mostUsedResources"]) > 0)
-        self.assertEqual(response.data["mostUsedResources"][0]["resource_unit__code"], "PC-01")
+        self.assertNotIn("mostUsedResources", response.data)
 
     def test_analytics_reports_totals_remain_usd(self):
         self.authenticate('owner')

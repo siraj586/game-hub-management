@@ -1,7 +1,7 @@
 from datetime import timedelta
 from decimal import Decimal
 
-from django.db.models import Count, Sum
+from django.db.models import Sum
 from django.utils.dateparse import parse_date
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -302,14 +302,6 @@ class AnalyticsView(APIView):
         net_profit = total_revenue - total_cost
         net_profit_after_expenses = net_profit - float(monthly_expenses)
 
-        most_used = (
-            sessions.filter(start_time__gte=range_start, start_time__lt=range_end)
-            .values("resource_unit__code", "resource_unit__resource_type__name")
-            .annotate(count=Count("id"))
-            .order_by("-count")[:5]
-            if include_sessions
-            else []
-        )
         active_count = sessions.filter(end_time__isnull=True).count()
 
         daily_breakdown = []
@@ -598,7 +590,6 @@ class AnalyticsView(APIView):
                 "netProfit": net_profit_after_expenses,
                 "actualUsdReceived": _money(actual_usd_total),
                 "actualLocalReceived": _money(actual_local_total),
-                "mostUsedResources": list(most_used),
                 "dailyBreakdown": daily_breakdown,
                 "detail": {
                     "date": detail_date.isoformat(),
